@@ -14,6 +14,7 @@ const ALLOWED_SEND_CHANNELS = new Set([
 const ALLOWED_INVOKE_CHANNELS = new Set([
     'app:ping',
     'app:get-info',
+    'panel:open',
     'service:get-status',
     'service:start',
     'service:stop',
@@ -53,6 +54,7 @@ const ALLOWED_LISTEN_CHANNELS = new Set([
 contextBridge.exposeInMainWorld('igniteLauncher', {
     ping: () => ipcRenderer.invoke('app:ping'),
     getAppInfo: () => ipcRenderer.invoke('app:get-info'),
+    openWebPanel: () => ipcRenderer.invoke('panel:open'),
 
     // Service Supervisor
     getStatus: () => ipcRenderer.invoke('service:get-status'),

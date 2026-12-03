@@ -12,6 +12,7 @@ const { ProcessSupervisor } = require('./process-supervisor');
 const { TunnelSupervisor } = require('./tunnel-supervisor');
 const { UpdaterEngine } = require('./updater-engine');
 const { SupabaseAnnouncer } = require('./supabase-announcer');
+const { openWebPanel } = require('./web-panel');
 
 let activeSupervisor = null;
 let activeTunnel = null;
@@ -235,6 +236,14 @@ function registerIpcHandlers(mainWindow, customConfig, customAuth, customSupervi
         electronVersion: process.versions.electron,
         nodeVersion: process.versions.node,
     }));
+    ipcMain.handle('panel:open', () => {
+        try {
+            openWebPanel(mainWindow);
+            return { success: true };
+        } catch (err) {
+            return { success: false, error: err.message };
+        }
+    });
 
     // Service Supervisor
     ipcMain.handle('service:get-status', () => supervisor.getStatus());

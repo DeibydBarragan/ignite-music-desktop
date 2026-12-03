@@ -15,6 +15,11 @@ document.addEventListener('DOMContentLoaded', async () => {
     // Populate header & auth icons
     const settingsIconSlot = document.getElementById('settingsIconSlot');
     if (settingsIconSlot) settingsIconSlot.innerHTML = Icons.Settings(15);
+    const webPanelButton = document.getElementById('btnOpenWebPanel');
+    webPanelButton?.addEventListener('click', async () => {
+        const result = await window.igniteLauncher.openWebPanel();
+        if (!result?.success) showToast(result?.error || 'No se pudo abrir el panel web.', 'error');
+    });
     const logoutIconSlot = document.getElementById('logoutIconSlot');
     if (logoutIconSlot) logoutIconSlot.innerHTML = Icons.LogOut(14);
     const discordLoginIconSlot = document.getElementById('discordLoginIconSlot');

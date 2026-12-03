@@ -16,13 +16,13 @@ El bot Node y el frontend ya están publicados en sus respectivas ramas `main`. 
 
 ## Fase 2 — Prototipo de integración del frontend
 
-- Mantener Electron a cargo del bot, túnel, credenciales, registros y bandeja del sistema.
-- Abrir el panel web dentro de Desktop y comprobar inicio de sesión, conexión con el bot local y navegación.
-- Mantener secretos fuera del renderer de Electron y definir el acceso seguro al BFF.
-- Diseñar estados para bot detenido, túnel desconectado e internet no disponible.
-- Documentar dependencias externas como Ignite Sound y Supabase.
+- **Prototipo implementado:** el lanzador abre el panel web en una ventana propia de Electron con sandbox, aislamiento de contexto y sin integración preload.
+- En desarrollo usa `http://localhost:3000`; la aplicación empaquetada abre `https://ignite-frontend-wine.vercel.app/` por defecto. `IGNITE_FRONTEND_URL` puede sobrescribirlo y producción requiere HTTPS.
+- La navegación permanece en el origen del panel y los enlaces externos HTTPS se abren en el navegador del sistema.
+- El BFF web conserva la resolución del bot mediante el latido de `bot_status` en Supabase; Electron no entrega secretos al panel.
+- Pendiente de completar: prueba manual con login, arranque del bot local, conexión por túnel y estados offline.
 
-**Entrega:** prototipo que inicia el bot y controla reproducción desde el panel integrado, con el supervisor local accesible cuando la red falla.
+**Entrega parcial:** integración segura y configurable lista para pruebas manuales. La fase no se considera cerrada hasta validar el flujo contra el origen de producción.
 
 ## Fase 3 — Estructura y diseño visual
 
