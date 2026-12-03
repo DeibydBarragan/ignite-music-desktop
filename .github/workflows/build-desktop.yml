@@ -22,6 +22,13 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Checkout pinned Ignite Music service
+        uses: actions/checkout@v4
+        with:
+          repository: DeibydBarragan/ignite-music
+          ref: 3f360b804a4e981f665e4af03e81a322edf18afa
+          path: ignite-music
+
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
@@ -30,7 +37,11 @@ jobs:
           cache-dependency-path: package.json
 
       - name: Install Dependencies
-        run: npm install
+        run: npm ci
+
+      - name: Install service production dependencies
+        working-directory: ignite-music
+        run: npm ci --omit=dev
 
       - name: Run Test Suite
         run: npm test
@@ -38,6 +49,7 @@ jobs:
       - name: Build and Publish Artifacts
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          IGNITE_MUSIC_SOURCE_DIR: ${{ github.workspace }}/ignite-music
         run: |
           if [ "$RUNNER_OS" == "Windows" ]; then
             npm run dist:win

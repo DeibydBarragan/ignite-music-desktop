@@ -3,9 +3,11 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
+const { execFileSync } = require('node:child_process');
 
 const targetDir = path.join(__dirname, '../resources/service/bundled');
-const sourceDir = path.resolve(__dirname, '../../ignite-music');
+const sourceDir = path.resolve(process.env.IGNITE_MUSIC_SOURCE_DIR || path.join(__dirname, '../../ignite-music'));
+const sourceSpec = require('../service-source.json');
 
 function ensureFingerprint(dir) {
     try {
@@ -93,23 +95,24 @@ function pruneUnnecessaryFiles(dir) {
 
 function bundleService() {
     console.log('[bundle-service] Checking bundled bot service snapshot...');
-
-    if (!fs.existsSync(path.join(sourceDir, 'index.js')) && fs.existsSync(path.join(targetDir, 'index.js'))) {
-        console.log('[bundle-service] Bundled snapshot already exists in resources/service/bundled.');
-        ensureFingerprint(targetDir);
-        pruneUnnecessaryFiles(targetDir);
-        return;
+    if (!fs.existsSync(path.join(sourceDir, 'index.js'))) throw new Error(`No se encontró el bot Node en ${sourceDir}`);
+    const actualCommit = execFileSync('git', ['-C', sourceDir, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
+    if (actualCommit !== sourceSpec.commit) throw new Error(`El bot está en ${actualCommit}; se requiere ${sourceSpec.commit}`);
+    const packageJson = JSON.parse(fs.readFileSync(path.join(sourceDir, 'package.json'), 'utf8'));
+    if (!fs.existsSync(path.join(sourceDir, 'node_modules', 'discord.js'))) {
+        throw new Error('Faltan las dependencias de producción del bot Node. Ejecuta npm ci --omit=dev en la fuente fijada.');
     }
+    const expectedParent = path.resolve(__dirname, '../resources/service');
+    if (path.dirname(path.resolve(targetDir)) !== expectedParent) throw new Error('Destino de empaquetado fuera de resources/service.');
+    fs.rmSync(targetDir, { recursive: true, force: true });
+    fs.mkdirSync(targetDir, { recursive: true });
 
-
-    if (!fs.existsSync(targetDir)) {
-        fs.mkdirSync(targetDir, { recursive: true });
-    }
-
-    if (fs.existsSync(path.join(sourceDir, 'index.js'))) {
+    {
         console.log(`[bundle-service] Copying bot from ${sourceDir} to ${targetDir}...`);
         
-        const ignoredDirs = new Set(['.git', '.github', 'data', 'test', 'bin']);
+        // The desktop supervisor launches the Node service. Do not copy the
+        // parallel Rust workspace and its local build artifacts into the app.
+        const ignoredDirs = new Set(['.git', '.github', 'data', 'test', 'bin', 'rust']);
         const ignoredFiles = new Set(['.env', 'cookies.txt']);
 
         for (const entry of fs.readdirSync(sourceDir)) {
@@ -122,24 +125,14 @@ function bundleService() {
             });
         }
         pruneUnnecessaryFiles(targetDir);
-        const snapshotVer = String(Date.now());
-        fs.writeFileSync(path.join(targetDir, '.snapshot-version'), snapshotVer, 'utf8');
+        fs.writeFileSync(path.join(targetDir, '.service-manifest.json'), JSON.stringify({
+            repository: sourceSpec.repository,
+            version: packageJson.version,
+            commit: actualCommit,
+        }, null, 2), 'utf8');
+        fs.writeFileSync(path.join(targetDir, '.snapshot-version'), actualCommit, 'utf8');
         ensureFingerprint(targetDir);
-        console.log(`[bundle-service] Service bundled successfully (snapshot version: ${snapshotVer}).`);
-
-    } else {
-        console.warn(`[bundle-service] Source directory ${sourceDir} not found. Creating placeholder index.js...`);
-        fs.writeFileSync(
-            path.join(targetDir, 'index.js'),
-            '// Ignite Music bundled service placeholder\nconsole.log("Ignite Music Service initialized");\n',
-            'utf8'
-        );
-        fs.writeFileSync(
-            path.join(targetDir, 'package.json'),
-            JSON.stringify({ name: 'ignite-music-bundled', version: '1.0.0', main: 'index.js' }, null, 2),
-            'utf8'
-        );
-        console.log('[bundle-service] Placeholder created.');
+        console.log(`[bundle-service] Service bundled successfully (${packageJson.version}, ${actualCommit}).`);
     }
 }
 

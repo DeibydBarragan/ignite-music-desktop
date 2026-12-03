@@ -70,20 +70,16 @@ function ensureFingerprintMarker(dir) {
     } catch { /* ignore */ }
 }
 
+const { readServiceVersion, shouldInstallBundledService } = require('./service-version');
+
 function resolveServiceDir(configManager) {
     const dataDir = configManager?.dataDir || (app && typeof app.getPath === 'function' ? app.getPath('userData') : path.join(process.cwd(), '.data'));
     const currentDir = path.join(dataDir, 'service', 'current');
     const bundledDir = path.join(process.resourcesPath || '', 'service', 'bundled');
     if (fs.existsSync(path.join(currentDir, 'index.js'))) {
-        // Sync updated code from bundled snapshot when version changes or voice is missing
+        // Only replace an installed service when the bundled version is newer.
         if (fs.existsSync(path.join(bundledDir, 'index.js'))) {
-            const bundledVerFile = path.join(bundledDir, '.snapshot-version');
-            const currentVerFile = path.join(currentDir, '.snapshot-version');
-            const bundledVer = fs.existsSync(bundledVerFile) ? fs.readFileSync(bundledVerFile, 'utf8').trim() : '';
-            const currentVer = fs.existsSync(currentVerFile) ? fs.readFileSync(currentVerFile, 'utf8').trim() : '';
-            const needsUpdate = !currentVer || currentVer !== bundledVer || !fs.existsSync(path.join(currentDir, 'src', 'voice'));
-
-            if (needsUpdate) {
+            if (shouldInstallBundledService(currentDir, bundledDir)) {
                 try {
                     fs.cpSync(bundledDir, currentDir, {
                         recursive: true,
@@ -104,7 +100,10 @@ function resolveServiceDir(configManager) {
             !fs.existsSync(path.join(currentDir, 'node_modules', '@koromix')) ||
             !fs.existsSync(currentMarker);
 
-        if (isNodeModulesIncomplete && fs.existsSync(path.join(bundledDir, 'node_modules'))) {
+        const installed = readServiceVersion(currentDir);
+        const bundled = readServiceVersion(bundledDir);
+        const sameBuild = installed?.commit && installed.commit === bundled?.commit;
+        if (isNodeModulesIncomplete && sameBuild && fs.existsSync(path.join(bundledDir, 'node_modules'))) {
             try {
                 fs.cpSync(path.join(bundledDir, 'node_modules'), path.join(currentDir, 'node_modules'), { recursive: true });
             } catch { /* ignore */ }
