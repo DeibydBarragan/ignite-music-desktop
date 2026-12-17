@@ -22,6 +22,8 @@ const ALLOWED_INVOKE_CHANNELS = new Set([
     'tunnel:get-status',
     'tunnel:start',
     'tunnel:stop',
+    'updater:get',
+    'updater:settings',
     'updater:check',
     'updater:apply',
     'updater:rollback',
@@ -160,8 +162,10 @@ contextBridge.exposeInMainWorld('igniteLauncher', {
     },
 
     // Updater & Audio Extractors (OTA Updates)
-    checkForUpdates: (force) => ipcRenderer.invoke('updater:check', force),
-    applyUpdate: (downloadUrl) => ipcRenderer.invoke('updater:apply', downloadUrl),
+    getUpdates: () => ipcRenderer.invoke('updater:get'),
+    setUpdateSettings: (settings) => ipcRenderer.invoke('updater:settings', settings),
+    checkForUpdates: () => ipcRenderer.invoke('updater:check'),
+    applyUpdate: (kind) => ipcRenderer.invoke('updater:apply', kind),
     rollbackUpdate: () => ipcRenderer.invoke('updater:rollback'),
     updateAudioExtractors: () => ipcRenderer.invoke('updater:update-extractors'),
     onUpdaterStatus: (callback) => {

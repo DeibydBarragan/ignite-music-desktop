@@ -1,7 +1,7 @@
 appId: com.deibydbarragan.ignite-music-launcher
 productName: Ignite Music
 copyright: Copyright © 2026 DeibydBarragan
-artifactName: "${productName}-Setup-${version}.${ext}"
+artifactName: "Ignite-Music-Setup-${version}.${ext}"
 
 directories:
   output: dist
@@ -18,6 +18,7 @@ files:
   - "!**/node_modules/*.d.ts"
   - "!**/node_modules/.bin"
 
+detectUpdateChannel: true
 electronLanguages:
   - "es"
   - "es-419"
@@ -71,4 +72,3 @@ publish:
   owner: DeibydBarragan
   repo: ignite-music-desktop
   releaseType: release
-

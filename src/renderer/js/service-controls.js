@@ -96,7 +96,7 @@ export function initServiceControls() {
         } else if (state === 'starting') {
             if (serviceCard) serviceCard.classList.remove('service-active');
             if (btnStart) btnStart.disabled = true;
-            if (btnStop) btnStop.disabled = true;
+            if (btnStop) btnStop.disabled = false;
             if (btnRestart) btnRestart.disabled = true;
 
             const isRestart = pendingAction === 'restart';
@@ -196,7 +196,7 @@ export function initServiceControls() {
         btnStart.addEventListener('click', async () => {
             pendingAction = 'start';
             btnStart.disabled = true;
-            btnStop.disabled = true;
+            btnStop.disabled = false;
             btnRestart.disabled = true;
             setStartButtonLoading(true);
             if (serviceCard) serviceCard.classList.remove('service-active');
@@ -237,6 +237,9 @@ export function initServiceControls() {
 
     if (btnStop) {
         btnStop.addEventListener('click', async () => {
+            pendingAction = null;
+            setStartButtonLoading(false);
+            setRestartButtonLoading(false);
             btnStop.disabled = true;
             btnRestart.disabled = true;
             if (serviceCard) serviceCard.classList.remove('service-active');
@@ -259,7 +262,7 @@ export function initServiceControls() {
         btnRestart.addEventListener('click', async () => {
             pendingAction = 'restart';
             btnStart.disabled = true;
-            btnStop.disabled = true;
+            btnStop.disabled = false;
             btnRestart.disabled = true;
             setRestartButtonLoading(true);
             if (serviceCard) serviceCard.classList.remove('service-active');
@@ -274,9 +277,11 @@ export function initServiceControls() {
                 if (res && !res.success) {
                     pendingAction = null;
                     setRestartButtonLoading(false);
-                    btnRestart.disabled = false;
-                    btnStop.disabled = false;
-                    btnStart.disabled = true;
+                    btnRestart.disabled = true;
+                    btnStop.disabled = true;
+                    btnStart.disabled = false;
+                    if (botStatusDot) botStatusDot.className = 'status-indicator status-offline';
+                    if (botStatusLabel) botStatusLabel.textContent = 'Detenido';
                     showToast('No se pudo reiniciar el servicio', res.error || 'Error al reiniciar el bot.', 'error');
                 }
             } catch (err) {

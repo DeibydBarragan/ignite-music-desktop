@@ -3,26 +3,25 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: https:;">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: https:;">
     <title>Ignite Music Launcher</title>
     <link rel="stylesheet" href="css/fonts.css">
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="css/app.css">
+    <link rel="stylesheet" href="css/launcher.css">
 </head>
 <body>
     <header class="app-header">
         <div class="app-header-inner">
             <div class="brand">
-                <img src="assets/icon.png" alt="Ignite Music" class="brand-logo-img">
+                <svg class="brand-mark" aria-hidden="true" viewBox="0 0 24 24" fill="currentColor"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></svg>
                 <div class="brand-text">
                     <span class="brand-name">Ignite Music</span>
-                    <span class="brand-version" id="appVersion">v1.0.0</span>
+                    <span class="brand-version" id="appVersion">…</span>
                 </div>
             </div>
 
             <div class="header-meta">
+                <button type="button" class="btn btn-secondary theme-toggle" id="btnTheme" aria-label="Activar tema claro" title="Activar tema claro"><span id="themeIcon" aria-hidden="true"></span></button>
                 <!-- User Profile Badge (cloning ignite-frontend UserBadge) -->
                 <div class="user-badge-wrapper" id="userBadge" style="display: none;">
                     <div class="user-badge-panel">
@@ -69,7 +68,7 @@
             </div>
         </div>
         <div class="update-banner-actions">
-            <button class="btn btn-sm btn-primary" id="btnApplyUpdate">Ver Release</button>
+            <button class="btn btn-sm btn-primary" id="btnApplyUpdate">Actualizar</button>
             <button class="btn-icon modal-close" id="btnDismissUpdate" title="Descartar">✕</button>
         </div>
     </div>
@@ -181,7 +180,7 @@
                     <div class="terminal-header">
                         <div class="terminal-title">
                             <div class="terminal-icon-badge" id="terminalIconSlot"></div>
-                            <span>Consola de Logs en Tiempo Real</span>
+                            <span>Registros del servicio</span>
                         </div>
                         <div class="terminal-actions">
                             <div class="log-filter-group">
@@ -210,7 +209,7 @@
                     <div class="sidebar-vitals-header">
                         <div class="sidebar-vitals-title">
                             <span class="vitals-icon-slot">⚡</span>
-                            <span>Diagnóstico & Entorno</span>
+                            <span>Diagnóstico</span>
                         </div>
                         <span class="badge-pill-status pill-status-online">En Vivo</span>
                     </div>
@@ -425,7 +424,7 @@
                                 <span id="statusBadgeClientSecret" class="badge-pill-status pill-status-offline">Sin configurar</span>
                             </div>
                             <input type="password" id="inputClientSecret" class="form-control glass-input" placeholder="••••••••" autocomplete="off">
-                            <small style="color: var(--muted); font-size: 0.75rem; display: block; margin-top: 5px;">Agrega en Discord Portal &gt; OAuth2 &gt; Redirects: <code style="color: #c084fc; user-select: all; font-family: var(--font-mono);">http://127.0.0.1:53134/callback</code></small>
+                            <small style="color: var(--muted); font-size: 0.75rem; display: block; margin-top: 5px;">Agrega en Discord Portal &gt; OAuth2 &gt; Redirects: <code style="color: var(--accent); user-select: all; font-family: var(--font-mono);">http://127.0.0.1:53134/callback</code></small>
                         </div>
                         <div class="form-group">
                             <div class="form-label-row" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
@@ -522,7 +521,7 @@
                                 </div>
                                 <input type="password" id="inputGroqApiKey" class="form-control glass-input" placeholder="gsk_... Clave de API de Groq" autocomplete="off">
                                 <small style="color: var(--muted); font-size: 0.75rem; display: block; margin-top: 5px;">
-                                    Obtén tu API Key gratuita en <span style="color: #c084fc; font-family: var(--font-mono);">console.groq.com/keys</span>
+                                    Obtén tu API Key gratuita en <span style="color: var(--accent); font-family: var(--font-mono);">console.groq.com/keys</span>
                                 </small>
                             </div>
                         </div>
@@ -548,18 +547,46 @@
                         </div>
                     </form>
 
+                    <section class="ota" aria-labelledby="otaHeading">
+                        <div class="ota-row">
+                            <h4 id="otaHeading">Actualizaciones</h4>
+                            <label>Canal
+                                <select id="otaChannel">
+                                    <option value="stable">Estable</option>
+                                    <option value="beta">Beta</option>
+                                </select>
+                            </label>
+                        </div>
+                        <div class="ota-versions">
+                            <div class="ota-row">
+                                <span>Desktop <b id="desktopVersion"></b></span>
+                                <button class="btn btn-primary btn-sm" id="desktopAction" type="button" hidden></button>
+                            </div>
+                            <div class="ota-row">
+                                <span>Servicio <b id="serviceVersion"></b><small id="otaBundled"></small></span>
+                                <button class="btn btn-primary btn-sm" id="serviceAction" type="button" hidden></button>
+                            </div>
+                        </div>
+                        <label><input type="checkbox" id="otaAutomatic"> Buscar al abrir y cada 4 horas</label>
+                        <label><input type="checkbox" id="otaDownload"> Descargar en segundo plano</label>
+                        <label><input type="checkbox" id="otaInstall"> Instalar el servicio automáticamente cuando esté detenido</label>
+                        <small>Estas preferencias se guardan al instante. Desktop siempre pide permiso para reiniciar.</small>
+                        <div class="ota-row">
+                            <button type="button" class="btn btn-outline btn-sm" id="btnCheckUpdates">Buscar actualizaciones</button>
+                            <button type="button" class="btn btn-outline btn-sm" id="otaRollback" hidden>Restaurar servicio anterior</button>
+                        </div>
+                        <small id="otaLast"></small>
+                        <output id="otaStatus" aria-live="polite"></output>
+                        <details><summary>Historial de actualizaciones</summary><div id="otaHistory"></div></details>
+                    </section>
                     <!-- Maintenance Section -->
                     <div class="maintenance-box" style="margin-top: 20px; padding-top: 18px; border-top: 1px solid var(--border);">
-                        <h4 style="font-size: 0.95rem; font-weight: 700; margin-bottom: 6px; color: var(--foreground);">Mantenimiento y Extractores</h4>
+                        <h4 style="font-size: 0.95rem; font-weight: 700; margin-bottom: 6px; color: var(--foreground);">Extractor de audio</h4>
                         <p style="font-size: 0.8rem; color: var(--muted); margin-bottom: 12px;">Actualiza los extractores yt-dlp para resolver problemas de reproducción sin actualizar toda la app.</p>
                         <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
                             <button type="button" class="btn btn-secondary btn-sm" id="btnUpdateExtractors">
                                 <span id="updateExtractorsIconSlot"></span>
                                 <span>Actualizar yt-dlp</span>
-                            </button>
-                            <button type="button" class="btn btn-outline btn-sm" id="btnCheckUpdates">
-                                <span id="checkUpdatesIconSlot"></span>
-                                <span>Buscar Actualizaciones</span>
                             </button>
                             <span id="maintenanceStatusLabel" style="font-size: 0.8rem; color: var(--muted);"></span>
                         </div>

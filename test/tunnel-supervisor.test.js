@@ -5,6 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
+const { EventEmitter } = require('node:events');
 
 const { TunnelSupervisor, CF_URL_REGEX } = require('../src/main/tunnel-supervisor');
 
@@ -116,4 +117,48 @@ describe('Fase 5: Cloudflare Tunnel Supervisor Tests', () => {
         assert.equal(supervisor.getStatus().state, 'stopped');
         assert.equal(supervisor.getStatus().url, null);
     });
+});
+
+test('detecta inmediatamente el límite 429 cuando cloudflared termina', async () => {
+    const child = new EventEmitter();
+    child.stdout = new EventEmitter();
+    child.stderr = new EventEmitter();
+    child.kill = () => {};
+    const supervisor = new TunnelSupervisor(() => child);
+    const start = supervisor.start(3001);
+    await new Promise((resolve) => setImmediate(resolve));
+    child.stderr.emit('data', Buffer.from('quick tunnel provisioning failed with status 429'));
+    child.emit('exit', 1);
+    assert.deepEqual(await start, { success: false, error: 'RATE_LIMITED' });
+    assert.equal(supervisor.getStatus().state, 'error');
+    assert.equal(supervisor.getStatus().error, 'RATE_LIMITED');
+});
+
+test('detener cancela un arranque de túnel pendiente', async () => {
+    const child = new EventEmitter();
+    child.stdout = new EventEmitter();
+    child.stderr = new EventEmitter();
+    child.kill = () => { child.killed = true; child.emit('exit', 0); };
+    const supervisor = new TunnelSupervisor(() => child);
+    const start = supervisor.start(3001);
+    await new Promise((resolve) => setImmediate(resolve));
+    await supervisor.stop();
+    assert.deepEqual(await start, { success: false, error: 'CANCELLED' });
+    assert.equal(supervisor.getStatus().state, 'stopped');
+});
+
+test('espera la conexión registrada antes de considerar listo el túnel', async () => {
+    const child = new EventEmitter();
+    child.stdout = new EventEmitter();
+    child.stderr = new EventEmitter();
+    child.kill = () => { child.killed = true; child.emit('exit', 0); };
+    const supervisor = new TunnelSupervisor(() => child);
+    const start = supervisor.start(3001);
+    await new Promise((resolve) => setImmediate(resolve));
+    child.stderr.emit('data', Buffer.from('https://test-tunnel.trycloudflare.com\n'));
+    assert.equal(supervisor.getStatus().state, 'connecting');
+    child.stderr.emit('data', Buffer.from('INF Registered tunnel connection\n'));
+    assert.equal((await start).success, true);
+    assert.equal(supervisor.getStatus().state, 'connected');
+    await supervisor.stop();
 });

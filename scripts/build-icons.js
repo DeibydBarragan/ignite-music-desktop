@@ -72,7 +72,10 @@ app.whenReady().then(async () => {
         // Wait a tick for SVG rendering
         await new Promise((r) => setTimeout(r, 400));
 
-        const nativeImg256 = await win.capturePage({ x: 0, y: 0, width: 256, height: 256 });
+        // capturePage follows the screen scale on Windows; normalize the pixels
+        // so PNG and ICO dimensions remain correct at 125% or 150% scaling.
+        const captured = await win.capturePage({ x: 0, y: 0, width: 256, height: 256 });
+        const nativeImg256 = captured.resize({ width: 256, height: 256 });
         const png256 = nativeImg256.toPNG();
 
         // Write PNGs
@@ -80,6 +83,8 @@ app.whenReady().then(async () => {
         const buildPng = path.join(__dirname, '../build/icon.png');
         fs.writeFileSync(resPng, png256);
         fs.writeFileSync(buildPng, png256);
+        fs.writeFileSync(path.join(__dirname, '../src/renderer/assets/icon.png'), png256);
+        fs.writeFileSync(path.join(__dirname, '../src/renderer/assets/icon.svg'), svgContent);
         console.log(`Generated PNG icon (256x256): ${resPng}`);
 
         // Generate resized icons for crisp scaling

@@ -73,8 +73,9 @@ describe('Fase 4: Process Supervisor Tests', () => {
         });
     });
 
-    test('supervisor spawns child, captures stdout/stderr streams and handles graceful stop', async () => {
+    test('supervisor spawns child, captures stdout/stderr streams and handles graceful stop', async (t) => {
         const supervisor = new ProcessSupervisor();
+        t.after(() => supervisor.stop());
 
         // Create mock index.js that writes logs and stays alive until SIGTERM
         const mockScript = `
@@ -96,8 +97,12 @@ describe('Fase 4: Process Supervisor Tests', () => {
         assert.ok(startRes.pid > 0);
         assert.equal(supervisor.getStatus().state, 'running');
 
-        // Wait a short moment for stdio to flush
-        await new Promise((r) => setTimeout(r, 200));
+        // CI may take more than 200 ms to launch the child during packaging.
+        const deadline = Date.now() + 5000;
+        while (Date.now() < deadline && !(logs.some(l => l.text.includes('Bot initialized successfully'))
+            && logs.some(l => l.text.includes('Warning: Audio buffer warm')))) {
+            await new Promise(resolve => setTimeout(resolve, 20));
+        }
 
         assert.ok(logs.some((l) => l.type === 'stdout' && l.text.includes('Bot initialized successfully')));
         assert.ok(logs.some((l) => l.type === 'stderr' && l.text.includes('Warning: Audio buffer warm')));
@@ -121,7 +126,7 @@ describe('Fase 4: Process Supervisor Tests', () => {
         assert.equal(startRes.success, true);
 
         // Wait for child to exit
-        await new Promise((r) => setTimeout(r, 200));
+        await new Promise(resolve => supervisor.child.once('exit', resolve));
 
         const status = supervisor.getStatus();
         assert.equal(status.state, 'crashed');
@@ -145,7 +150,7 @@ describe('Fase 4: Process Supervisor Tests', () => {
         supervisor.start(tmpDir);
 
         // Wait for child to exit
-        await new Promise((r) => setTimeout(r, 200));
+        await new Promise(resolve => supervisor.child.once('exit', resolve));
 
         assert.ok(crashEvent, 'Should emit crash-loop-detected');
         assert.equal(crashEvent.exitCode, 1);
