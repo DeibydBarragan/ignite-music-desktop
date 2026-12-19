@@ -1,6 +1,7 @@
 'use strict';
 
 import { Icons } from './icons.js';
+import { initPlaybackSetting } from './playback-setting.js';
 
 export function initSettingsModal(optionsOrOnSaveSuccess) {
     const callbacks = typeof optionsOrOnSaveSuccess === 'function'
@@ -45,12 +46,16 @@ export function initSettingsModal(optionsOrOnSaveSuccess) {
     const statusBadgeGroqApiKey = document.getElementById('statusBadgeGroqApiKey');
     const groqKeyRequiredMark = document.getElementById('groqKeyRequiredMark');
 
+    const playback = initPlaybackSetting(window.igniteLauncher);
+    const saveText = document.getElementById('saveSettingsText');
     let currentLoadedConfig = null;
 
     function openModal() {
         if (!settingsModal) return;
         hideAlert();
         settingsModal.style.display = 'flex';
+        settingsModal.querySelector('.modal-body').scrollTop = 0;
+        void playback.open();
     }
 
     function closeModal() {
@@ -179,7 +184,7 @@ export function initSettingsModal(optionsOrOnSaveSuccess) {
                     ...res.config,
                     cookiesFile: cookiesToKeep,
                 };
-                populateFields(currentLoadedConfig);
+                populateFields(currentLoadedConfig, true);
                 const fileLabel = res.filename ? `<strong>${res.filename}</strong>` : 'el archivo seleccionado';
                 showAlert('success', `Datos importados desde ${fileLabel}. <em>(La configuración de cookies.txt se mantiene independiente)</em>.`);
             } catch (err) {
@@ -212,17 +217,18 @@ export function initSettingsModal(optionsOrOnSaveSuccess) {
                 supabaseUrl: inputSupabaseUrl?.value?.trim() || '',
                 supabaseKey: supabaseKeyTyped !== '' ? supabaseKeyTyped : (currentLoadedConfig?.supabaseKey || ''),
                 minimizeToTray: checkboxMinimizeToTray ? checkboxMinimizeToTray.checked : false,
+                playbackLeveling: playback.value,
                 voiceEnabled: checkboxVoiceEnabled ? checkboxVoiceEnabled.checked : false,
                 groqApiKey: groqApiKeyTyped !== '' ? groqApiKeyTyped : (currentLoadedConfig?.groqApiKey || ''),
             };
 
             btnSaveSettings.disabled = true;
-            btnSaveSettings.textContent = 'Guardando...';
+            saveText.textContent = 'Guardando…';
 
             try {
                 const res = await window.igniteLauncher.saveConfig(payload);
                 if (res.success) {
-                    showAlert('success', '<strong>¡Configuración guardada exitosamente!</strong>');
+                    showAlert('success', '<strong>Configuración guardada.</strong>');
                     currentLoadedConfig = { ...payload };
                     populateFields(currentLoadedConfig);
                     setTimeout(() => {
@@ -237,13 +243,14 @@ export function initSettingsModal(optionsOrOnSaveSuccess) {
                 showAlert('error', `Error: ${err.message}`);
             } finally {
                 btnSaveSettings.disabled = false;
-                btnSaveSettings.textContent = 'Guardar Credenciales';
+                saveText.textContent = 'Guardar cambios';
             }
         });
     }
 
-    function populateFields(cfg) {
+    function populateFields(cfg, imported = false) {
         if (!cfg) return;
+        playback.load(cfg.playbackLeveling, imported);
         currentLoadedConfig = { ...cfg };
 
         // Masked Discord Token

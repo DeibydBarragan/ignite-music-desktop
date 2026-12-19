@@ -98,6 +98,8 @@ function bundleService() {
     if (!fs.existsSync(path.join(sourceDir, 'index.js'))) throw new Error(`No se encontró el bot Node en ${sourceDir}`);
     const actualCommit = execFileSync('git', ['-C', sourceDir, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
     if (actualCommit !== sourceSpec.commit) throw new Error(`El bot está en ${actualCommit}; se requiere ${sourceSpec.commit}`);
+    const committedAtMs = Number(execFileSync('git', ['-C', sourceDir, 'show', '-s', '--format=%ct', actualCommit], { encoding: 'utf8' }).trim()) * 1000;
+    if (!Number.isSafeInteger(committedAtMs) || committedAtMs <= 0) throw new Error('Fecha de revisión del bot inválida.');
     const packageJson = JSON.parse(fs.readFileSync(path.join(sourceDir, 'package.json'), 'utf8'));
     if (!fs.existsSync(path.join(sourceDir, 'node_modules', 'discord.js'))) {
         throw new Error('Faltan las dependencias de producción del bot Node. Ejecuta npm ci --omit=dev en la fuente fijada.');
@@ -129,6 +131,7 @@ function bundleService() {
             repository: sourceSpec.repository,
             version: packageJson.version,
             commit: actualCommit,
+            committedAtMs,
         }, null, 2), 'utf8');
         fs.writeFileSync(path.join(targetDir, '.snapshot-version'), actualCommit, 'utf8');
         ensureFingerprint(targetDir);

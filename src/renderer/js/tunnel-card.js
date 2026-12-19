@@ -26,30 +26,34 @@ export function initTunnelCard() {
             if (tunnelCloudIconSlot) tunnelCloudIconSlot.innerHTML = Icons.Cloud(18);
             if (tunnelUrlInput) tunnelUrlInput.value = currentUrl;
             if (btnCopyTunnelUrl) btnCopyTunnelUrl.disabled = false;
-        } else if (state === 'connecting') {
+        } else if (state === 'connecting' || state === 'retrying') {
             if (tunnelDot) tunnelDot.className = 'status-indicator status-starting';
             if (tunnelCard) tunnelCard.classList.remove('tunnel-active');
             if (tunnelStatusLabel) {
-                tunnelStatusLabel.textContent = 'Conectando túnel...';
+                tunnelStatusLabel.textContent = state === 'retrying' ? `Reintentando en ${status.retrySeconds} s` : 'Conectando túnel...';
                 tunnelStatusLabel.style.color = 'var(--status-warning)';
             }
             if (tunnelCloudIconSlot) {
                 tunnelCloudIconSlot.innerHTML = `<span class="spin">${Icons.Loader2(18)}</span>`;
             }
             if (tunnelUrlInput) {
-                tunnelUrlInput.value = 'Conectando túnel seguro de Cloudflare...';
+                tunnelUrlInput.value = state === 'retrying'
+                    ? 'Esperando para restablecer la conexión con Cloudflare.'
+                    : 'Conectando túnel seguro de Cloudflare...';
             }
             if (btnCopyTunnelUrl) btnCopyTunnelUrl.disabled = true;
         } else if (state === 'error') {
             if (tunnelDot) tunnelDot.className = 'status-indicator status-crashed';
             if (tunnelCard) tunnelCard.classList.remove('tunnel-active');
             if (tunnelStatusLabel) {
-                tunnelStatusLabel.textContent = 'Error en Túnel';
-                tunnelStatusLabel.style.color = '#ef4444';
+                tunnelStatusLabel.textContent = status.error === 'RATE_LIMITED' ? 'Cloudflare limita las solicitudes' : 'Error en túnel';
+                tunnelStatusLabel.style.color = 'var(--status-danger)';
             }
             if (tunnelCloudIconSlot) tunnelCloudIconSlot.innerHTML = Icons.Cloud(18);
             if (tunnelUrlInput) {
-                tunnelUrlInput.value = 'No se pudo iniciar el túnel de Cloudflare';
+                tunnelUrlInput.value = status.error === 'RATE_LIMITED'
+                    ? 'Cloudflare está limitando las solicitudes; inténtalo más tarde.'
+                    : 'No se pudo iniciar el túnel de Cloudflare';
             }
             if (btnCopyTunnelUrl) btnCopyTunnelUrl.disabled = true;
         } else {

@@ -14,15 +14,14 @@ El bot Node y el frontend ya están publicados en sus respectivas ramas `main`. 
 
 **Entrega:** instalador reproducible con versión y commit del bot identificables.
 
-## Fase 2 — Prototipo de integración del frontend
+## Fase 2 — Actualización de la interfaz nativa
 
-- **Prototipo implementado:** el lanzador abre el panel web en una ventana propia de Electron con sandbox, aislamiento de contexto y sin integración preload.
-- En desarrollo usa `http://localhost:3000`; la aplicación empaquetada abre `https://ignite-frontend-wine.vercel.app/` por defecto. `IGNITE_FRONTEND_URL` puede sobrescribirlo y producción requiere HTTPS.
-- La navegación permanece en el origen del panel y los enlaces externos HTTPS se abren en el navegador del sistema.
-- El BFF web conserva la resolución del bot mediante el latido de `bot_status` en Supabase; Electron no entrega secretos al panel.
-- Pendiente de completar: prueba manual con login, arranque del bot local, conexión por túnel y estados offline.
+- Rediseñar el lanzador existente con los colores, tipografía y controles del frontend web.
+- Mantener los flujos nativos de configuración, inicio del bot, túnel, autenticación y registros.
+- Revisar estados de carga y error, accesibilidad, tamaños de ventana y temas.
+- Identificar y conectar las funciones nuevas del bot que necesiten controles adicionales en Desktop.
 
-**Entrega parcial:** integración segura y configurable lista para pruebas manuales. La fase no se considera cerrada hasta validar el flujo contra el origen de producción.
+**Entrega:** la interfaz nativa actualizada y sus controles funcionando con el bot Node integrado.
 
 ## Fase 3 — Estructura y diseño visual
 

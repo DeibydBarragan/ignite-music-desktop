@@ -87,6 +87,7 @@ class ConfigManager {
                 supabaseUrl: parsed.supabaseUrl || DEFAULT_CONFIG.supabaseUrl,
                 supabaseKey: this.decryptField(parsed.supabaseKey) || DEFAULT_CONFIG.supabaseKey,
                 minimizeToTray: parsed.minimizeToTray !== undefined ? Boolean(parsed.minimizeToTray) : false,
+                playbackLeveling: parsed.playbackLeveling !== false,
                 voiceEnabled: parsed.voiceEnabled !== undefined ? Boolean(parsed.voiceEnabled) : false,
                 groqApiKey: this.decryptField(parsed.groqApiKey) || '',
             };
@@ -120,6 +121,7 @@ class ConfigManager {
             supabaseUrl: (newConfig.supabaseUrl || '').trim(),
             supabaseKey: this.encryptField((newConfig.supabaseKey || '').trim()),
             minimizeToTray: newConfig.minimizeToTray !== undefined ? Boolean(newConfig.minimizeToTray) : false,
+            playbackLeveling: newConfig.playbackLeveling ?? this.loadConfig().playbackLeveling,
             voiceEnabled: newConfig.voiceEnabled !== undefined ? Boolean(newConfig.voiceEnabled) : false,
             groqApiKey: this.encryptField((newConfig.groqApiKey || '').trim()),
             updatedAt: new Date().toISOString(),
@@ -151,6 +153,7 @@ class ConfigManager {
             `API_SECRET=${config.apiSecret.trim()}`,
             `PORT=${Number(config.port) || 3001}`,
             `API_PORT=${Number(config.port) || 3001}`,
+            `PLAYBACK_LEVELING=${config.playbackLeveling !== false}`,
             'API_ENABLED=true',
             'API_ALLOWED_ORIGINS=*',
             'NODE_ENV=production',

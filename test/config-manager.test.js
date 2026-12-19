@@ -67,6 +67,33 @@ describe('Fase 2: ConfigManager & Credentials Security Tests', () => {
         assert.equal(valid.errors.length, 0);
     });
 
+    test('normalization defaults on and preserves explicit opt-out through partial updates and .env regeneration', () => {
+        const manager = new ConfigManager(tmpDir);
+        const base = {
+            discordToken: 'dummy-discord-token-not-for-use',
+            clientId: '102938475647381928',
+            clientSecret: 'test-only-client-secret',
+            guildId: '987654321098765432',
+            apiSecret: 'x'.repeat(32),
+            port: 3001,
+        };
+        assert.equal(manager.loadConfig().playbackLeveling, true);
+        assert.ok(manager.saveConfig(base).success);
+        const legacy = JSON.parse(fs.readFileSync(manager.configFile));
+        delete legacy.playbackLeveling;
+        fs.writeFileSync(manager.configFile, JSON.stringify(legacy));
+        assert.equal(manager.loadConfig().playbackLeveling, true);
+        assert.equal(manager.saveConfig({ ...base, playbackLeveling: 'false' }).success, false);
+        for (const enabled of [false, true]) {
+            assert.ok(manager.saveConfig({ ...base, playbackLeveling: enabled }).success);
+            assert.ok(manager.saveConfig(base).success);
+            const cfg = manager.loadConfig();
+            assert.equal(cfg.playbackLeveling, enabled);
+            assert.equal(cfg.discordToken, base.discordToken);
+            assert.ok(manager.formatEnvContent(cfg).split(/\r?\n/).includes('PLAYBACK_LEVELING=' + enabled));
+        }
+    });
+
     test('ConfigManager encrypts sensitive tokens and decrypts cleanly on load', () => {
         const manager = new ConfigManager(tmpDir);
 

@@ -14,7 +14,6 @@ const ALLOWED_SEND_CHANNELS = new Set([
 const ALLOWED_INVOKE_CHANNELS = new Set([
     'app:ping',
     'app:get-info',
-    'panel:open',
     'service:get-status',
     'service:start',
     'service:stop',
@@ -23,6 +22,8 @@ const ALLOWED_INVOKE_CHANNELS = new Set([
     'tunnel:get-status',
     'tunnel:start',
     'tunnel:stop',
+    'updater:get',
+    'updater:settings',
     'updater:check',
     'updater:apply',
     'updater:rollback',
@@ -54,7 +55,6 @@ const ALLOWED_LISTEN_CHANNELS = new Set([
 contextBridge.exposeInMainWorld('igniteLauncher', {
     ping: () => ipcRenderer.invoke('app:ping'),
     getAppInfo: () => ipcRenderer.invoke('app:get-info'),
-    openWebPanel: () => ipcRenderer.invoke('panel:open'),
 
     // Service Supervisor
     getStatus: () => ipcRenderer.invoke('service:get-status'),
@@ -162,8 +162,10 @@ contextBridge.exposeInMainWorld('igniteLauncher', {
     },
 
     // Updater & Audio Extractors (OTA Updates)
-    checkForUpdates: (force) => ipcRenderer.invoke('updater:check', force),
-    applyUpdate: (downloadUrl) => ipcRenderer.invoke('updater:apply', downloadUrl),
+    getUpdates: () => ipcRenderer.invoke('updater:get'),
+    setUpdateSettings: (settings) => ipcRenderer.invoke('updater:settings', settings),
+    checkForUpdates: () => ipcRenderer.invoke('updater:check'),
+    applyUpdate: (kind) => ipcRenderer.invoke('updater:apply', kind),
     rollbackUpdate: () => ipcRenderer.invoke('updater:rollback'),
     updateAudioExtractors: () => ipcRenderer.invoke('updater:update-extractors'),
     onUpdaterStatus: (callback) => {

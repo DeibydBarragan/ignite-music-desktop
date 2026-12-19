@@ -2,288 +2,177 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
-const { execSync } = require('node:child_process');
+const crypto = require('node:crypto');
+const { execFile } = require('node:child_process');
+const { promisify } = require('node:util');
 const { EventEmitter } = require('node:events');
-const { app } = require('electron');
+const { pipeline } = require('node:stream/promises');
+const tar = require('tar');
+const { resolveNodeBinary } = require('./process-supervisor');
+const { readServiceVersion } = require('./service-version');
+const { asset, isNewerVersion } = require('./update-feed');
 
-/**
- * Compares two semantic version strings (e.g. "17.0.0" vs "17.1.0").
- * Returns true if candidate is strictly newer than current.
- *
- * @param {string} current
- * @param {string} candidate
- * @returns {boolean}
- */
-function isNewerVersion(current, candidate) {
-    if (!current || !candidate) return false;
-    const cleanCur = current.replace(/^v/i, '').trim();
-    const cleanCand = candidate.replace(/^v/i, '').trim();
+const mutable = ['data', 'bin', 'cookies.txt', '.env', 'database', 'audio_cache'];
+const pending = '.pending-health';
 
-    const partsCur = cleanCur.split('.').map(Number);
-    const partsCand = cleanCand.split('.').map(Number);
-
-    for (let i = 0; i < 3; i++) {
-        const a = partsCand[i] || 0;
-        const b = partsCur[i] || 0;
-        if (a > b) return true;
-        if (a < b) return false;
+function preserveState(from, to) {
+    for (const entry of mutable) {
+        const file = path.join(from, entry);
+        const dest = path.join(to, entry);
+        fs.rmSync(dest, { recursive: true, force: true });
+        if (fs.existsSync(file)) fs.cpSync(file, dest, { recursive: true, verbatimSymlinks: true });
     }
-    return false;
+}
+
+async function verifyFile(file, meta) {
+    if (fs.statSync(file).size !== meta.size) throw Error('Descarga incompleta.');
+    const hash = crypto.createHash('sha512');
+    for await (const chunk of fs.createReadStream(file)) hash.update(chunk);
+    if (hash.digest('base64') !== meta.sha512) throw Error('Integridad del archivo incorrecta.');
 }
 
 class UpdaterEngine extends EventEmitter {
-    /**
-     * @param {string} [customDataDir]
-     * @param {typeof fetch} [customFetch]
-     */
-    constructor(customDataDir, customFetch = globalThis.fetch) {
+    constructor(dataDir, fetcher = globalThis.fetch) {
         super();
-        this.dataDir = customDataDir || (app && typeof app.getPath === 'function' ? app.getPath('userData') : path.join(process.cwd(), '.data'));
-        this.serviceDir = path.join(this.dataDir, 'service');
+        this.fetch = fetcher;
+        this.serviceDir = path.join(dataDir, 'service');
         this.currentDir = path.join(this.serviceDir, 'current');
         this.backupDir = path.join(this.serviceDir, 'backup');
-        this.fetch = customFetch;
-        this.state = 'idle'; // 'idle' | 'checking' | 'downloading' | 'verifying' | 'updated' | 'rolled-back' | 'error'
-    }
-
-    setState(newState) {
-        this.state = newState;
-        this.emit('status-changed', { state: this.state });
-    }
-
-    async checkForUpdates(currentVersion = '17.0.0', repo = 'DeibydBarragan/ignite-music') {
-        this.setState('checking');
-        const url = `https://api.github.com/repos/${repo}/releases/latest`;
-
-        try {
-            const res = await this.fetch(url, {
-                headers: {
-                    'User-Agent': 'IgniteLauncher-Updater/1.0.0',
-                    Accept: 'application/vnd.github.v3+json',
-                },
-            });
-
-            if (!res.ok) {
-                this.setState('idle');
-                return { available: false, error: `HTTP_${res.status}` };
-            }
-
-            const release = await res.json();
-            const latestTag = release.tag_name || release.name || '';
-            const newer = isNewerVersion(currentVersion, latestTag);
-
-            // Find release zip asset or fallback to zipball_url
-            const zipAsset = Array.isArray(release.assets)
-                ? release.assets.find((a) => a.name.endsWith('.zip'))
-                : null;
-            const downloadUrl = zipAsset ? zipAsset.browser_download_url : release.zipball_url;
-
-            this.setState('idle');
-            return {
-                available: newer,
-                currentVersion,
-                latestVersion: latestTag,
-                releaseNotes: release.body || '',
-                downloadUrl,
-            };
-        } catch (err) {
-            this.setState('error');
-            return { available: false, error: err.message };
+        this.stagingDir = path.join(this.serviceDir, 'staging');
+        this.failedDir = path.join(this.serviceDir, 'failed');
+        this.archive = path.join(this.serviceDir, 'download.tar.gz');
+        // Reparar un corte de alimentación entre los dos cambios de nombre.
+        if (!fs.existsSync(this.currentDir)) {
+            const previous = [this.backupDir, this.failedDir].find(dir => fs.existsSync(path.join(dir, 'index.js')));
+            if (previous) fs.renameSync(previous, this.currentDir);
         }
     }
 
-    /**
-     * Extracts zip file into target directory using native tar.exe (libarchive) or PowerShell.
-     *
-     * @param {string} zipPath
-     * @param {string} targetDir
-     * @returns {boolean}
-     */
-    extractZip(zipPath, targetDir) {
-        if (!fs.existsSync(targetDir)) {
-            fs.mkdirSync(targetDir, { recursive: true });
-        }
+    get pendingHealth() { return fs.existsSync(path.join(this.currentDir, pending)); }
+    get hasBackup() { return fs.existsSync(path.join(this.backupDir, 'index.js')); }
+    confirm() { fs.rmSync(path.join(this.currentDir, pending), { force: true }); }
+
+    async download(meta) {
+        fs.mkdirSync(this.serviceDir, { recursive: true });
+        const res = await this.fetch(asset('service', meta.version, meta.name), {
+            signal: AbortSignal.timeout(600000), headers: { 'User-Agent': 'IgniteMusic-Desktop' },
+        });
+        if (!res.ok || !res.body) throw Error('No se pudo descargar el servicio.');
+        let transferred = 0;
+        let last = -1;
+        const self = this;
         try {
-            const tarCmd = process.platform === 'win32' ? 'tar.exe' : 'tar';
-            execSync(`${tarCmd} -xf "${zipPath}" -C "${targetDir}"`, { stdio: 'ignore' });
-            return true;
-        } catch {
-            if (process.platform === 'win32') {
-                try {
-                    execSync(`powershell -NoProfile -NonInteractive -Command "Expand-Archive -LiteralPath '${zipPath}' -DestinationPath '${targetDir}' -Force"`, { stdio: 'ignore' });
-                    return true;
-                } catch {
-                    return false;
+            await pipeline(res.body, async function* (source) {
+                for await (const chunk of source) {
+                    transferred += chunk.length;
+                    if (transferred > meta.size) throw Error('Descarga demasiado grande.');
+                    const percent = Math.floor(transferred * 100 / meta.size);
+                    if (percent !== last) self.emit('download-progress', { kind: 'service', percent });
+                    last = percent;
+                    yield chunk;
                 }
-            }
-            return false;
+            }, fs.createWriteStream(this.archive));
+            await verifyFile(this.archive, meta);
+        } catch (error) {
+            fs.rmSync(this.archive, { force: true });
+            throw error;
         }
     }
 
-    /**
-     * Creates an atomic backup of current directory before replacing files.
-     */
-    createBackup() {
-        if (!fs.existsSync(this.currentDir)) return false;
-        try {
-            if (fs.existsSync(this.backupDir)) {
-                fs.rmSync(this.backupDir, { recursive: true, force: true });
-            }
-            fs.cpSync(this.currentDir, this.backupDir, { recursive: true });
-            return true;
-        } catch {
-            return false;
-        }
+    async prepare(meta) {
+        await verifyFile(this.archive, meta);
+        fs.rmSync(this.stagingDir, { recursive: true, force: true });
+        fs.mkdirSync(this.stagingDir);
+        let invalid = false;
+        let bytes = 0;
+        await tar.x({
+            file: this.archive, cwd: this.stagingDir, strict: true, preserveOwner: false,
+            filter(name, entry) {
+                bytes += entry.size;
+                const parts = name.replace(/\/$/, '').split('/');
+                if (bytes > 2 ** 31 || !['Directory', 'File', 'OldFile'].includes(entry.type)
+                    || /[\\:]/.test(name) || parts.some(p => !p || p === '.' || p === '..')
+                    || mutable.includes(parts[0])) invalid = true;
+                return !invalid;
+            },
+        });
+        const revision = readServiceVersion(this.stagingDir);
+        const pkg = JSON.parse(fs.readFileSync(path.join(this.stagingDir, 'package.json'), 'utf8'));
+        if (invalid || meta.version !== revision?.version || revision.commit !== meta.commit
+            || pkg.version !== meta.version || pkg.name !== 'musicbot'
+            || ['index.js', 'src', 'node_modules/discord.js', 'node_modules/koffi'].some(
+                f => !fs.existsSync(path.join(this.stagingDir, f)))) throw Error('El paquete del servicio no es válido.');
+        const hash = crypto.createHash('sha256');
+        for (const f of ['package.json', 'package-lock.json']) hash.update(fs.readFileSync(path.join(this.stagingDir, f)));
+        fs.writeFileSync(path.join(this.stagingDir, 'node_modules/.musicbot-installed'), hash.digest('hex'));
+        fs.writeFileSync(path.join(this.stagingDir, pending), meta.version);
     }
 
-    /**
-     * Restores backup directory in case new version fails startup health check.
-     */
-    rollback() {
-        if (!fs.existsSync(this.backupDir)) return false;
+    async checkAudioRuntime() {
+        // El proceso debe terminar antes del cambio de carpetas. Windows bloquea
+        // los módulos nativos mientras sigan cargados.
+        const probe = "require('@discordjs/opus'); require('koffi'); require('node:fs').accessSync(require('ffmpeg-static'));";
+        await promisify(execFile)(resolveNodeBinary(), ['-e', probe], {
+            cwd: this.stagingDir, timeout: 30000, windowsHide: true,
+            env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
+        });
+    }
+
+    activate() {
+        if (this.pendingHealth || !fs.existsSync(path.join(this.currentDir, 'index.js'))
+            || !fs.existsSync(path.join(this.stagingDir, pending))) throw Error('Falta validar el servicio instalado.');
+        preserveState(this.currentDir, this.stagingDir);
+        fs.rmSync(this.backupDir, { recursive: true, force: true });
+        fs.renameSync(this.currentDir, this.backupDir);
         try {
-            if (fs.existsSync(this.currentDir)) {
-                fs.rmSync(this.currentDir, { recursive: true, force: true });
-            }
+            fs.renameSync(this.stagingDir, this.currentDir);
+        } catch (error) {
             fs.renameSync(this.backupDir, this.currentDir);
-            this.setState('rolled-back');
-            return true;
-        } catch {
-            return false;
+            throw error;
         }
     }
 
-    /**
-     * Downloads and applies release zip package in place with progress tracking.
-     *
-     * @param {string} downloadUrl
-     * @returns {Promise<{ success: boolean, error?: string }>}
-     */
-    async applyUpdate(downloadUrl) {
-        if (!downloadUrl) return { success: false, error: 'NO_DOWNLOAD_URL' };
-
-        this.setState('downloading');
-        if (!fs.existsSync(this.serviceDir)) {
-            fs.mkdirSync(this.serviceDir, { recursive: true });
-        }
-
-        const zipPath = path.join(this.serviceDir, 'update.zip');
-        const stagingDir = path.join(this.serviceDir, 'staging');
-
+    rollback() {
+        if (!this.hasBackup) return false;
+        fs.rmSync(this.failedDir, { recursive: true, force: true });
+        if (!this.pendingHealth) preserveState(this.currentDir, this.backupDir);
+        fs.renameSync(this.currentDir, this.failedDir);
         try {
-            const res = await this.fetch(downloadUrl, {
-                headers: { 'User-Agent': 'IgniteLauncher-Updater/1.0.0' },
-            });
-
-            if (!res.ok) {
-                this.setState('error');
-                return { success: false, error: `DOWNLOAD_FAILED_HTTP_${res.status}` };
-            }
-
-            const contentLength = Number(res.headers.get?.('content-length')) || 0;
-            let transferred = 0;
-
-            if (res.body && typeof res.body.getReader === 'function') {
-                const reader = res.body.getReader();
-                const chunks = [];
-                while (true) {
-                    const { done, value } = await reader.read();
-                    if (done) break;
-                    chunks.push(value);
-                    transferred += value.length;
-                    const percent = contentLength > 0 ? Math.round((transferred / contentLength) * 100) : 0;
-                    this.emit('download-progress', { transferred, total: contentLength, percent });
-                }
-                fs.writeFileSync(zipPath, Buffer.concat(chunks));
-            } else {
-                const buffer = Buffer.from(await res.arrayBuffer());
-                fs.writeFileSync(zipPath, buffer);
-                this.emit('download-progress', { transferred: buffer.length, total: buffer.length, percent: 100 });
-            }
-
-            this.setState('verifying');
-            if (fs.existsSync(stagingDir)) {
-                fs.rmSync(stagingDir, { recursive: true, force: true });
-            }
-            fs.mkdirSync(stagingDir, { recursive: true });
-
-            const extracted = this.extractZip(zipPath, stagingDir);
-            if (!extracted) {
-                this.setState('error');
-                return { success: false, error: 'EXTRACTION_FAILED' };
-            }
-
-            // Find root directory containing code if GitHub wrapped in a folder
-            let contentDir = stagingDir;
-            const entries = fs.readdirSync(stagingDir);
-            if (entries.length === 1 && fs.statSync(path.join(stagingDir, entries[0])).isDirectory()) {
-                contentDir = path.join(stagingDir, entries[0]);
-            }
-
-            // Create backup of current files
-            this.createBackup();
-
-            // Atomic swap
-            if (fs.existsSync(this.currentDir)) {
-                fs.rmSync(this.currentDir, { recursive: true, force: true });
-            }
-            fs.renameSync(contentDir, this.currentDir);
-
-            // Cleanup
-            try { fs.rmSync(stagingDir, { recursive: true, force: true }); } catch { /* ignore */ }
-            try { fs.unlinkSync(zipPath); } catch { /* ignore */ }
-
-            this.setState('updated');
-            return { success: true };
-        } catch (err) {
-            this.setState('error');
-            return { success: false, error: err.message };
+            fs.renameSync(this.backupDir, this.currentDir);
+        } catch (error) {
+            fs.renameSync(this.failedDir, this.currentDir);
+            throw error;
         }
+        // La restauración ya terminó. Un bloqueo temporal del antivirus no debe
+        // impedir el reinicio. Se volverá a limpiar antes de la próxima reversión.
+        try { fs.rmSync(this.failedDir, { recursive: true, force: true }); } catch { /* limpieza diferida */ }
+        return true;
     }
 
-    /**
-     * Updates yt-dlp binary to latest release.
-     *
-     * @param {string} targetBinDir
-     * @returns {Promise<{ success: boolean, version?: string, error?: string }>}
-     */
-    async updateYtDlp(targetBinDir) {
-        const apiUrl = 'https://api.github.com/repos/yt-dlp/yt-dlp/releases/latest';
-        try {
-            const res = await this.fetch(apiUrl, {
-                headers: { 'User-Agent': 'IgniteLauncher/1.0.0' },
-            });
-            if (!res.ok) return { success: false, error: `HTTP_${res.status}` };
-
-            const data = await res.json();
-            const tag = data.tag_name || 'latest';
-
-            const assetName = process.platform === 'win32' ? 'yt-dlp.exe' : 'yt-dlp';
-            const asset = data.assets?.find((a) => a.name === assetName);
-            if (!asset?.browser_download_url) {
-                return { success: false, error: 'ASSET_NOT_FOUND' };
-            }
-
-            const downloadRes = await this.fetch(asset.browser_download_url);
-            if (!downloadRes.ok) return { success: false, error: 'DOWNLOAD_FAILED' };
-
-            const buffer = Buffer.from(await downloadRes.arrayBuffer());
-            if (!fs.existsSync(targetBinDir)) fs.mkdirSync(targetBinDir, { recursive: true });
-
-            const outPath = path.join(targetBinDir, assetName);
-            fs.writeFileSync(outPath, buffer);
-            if (process.platform !== 'win32') {
-                fs.chmodSync(outPath, 0o755);
-            }
-
-            return { success: true, version: tag };
-        } catch (err) {
-            return { success: false, error: err.message };
+    // Use the service's own staged installer and version probe. A standalone
+    // executable in the launcher's bin/ is never read by the playback service.
+    async updateYtDlp(serviceDir = this.currentDir) {
+        const installer = './src/core/binaries/installers/ytdlp.js';
+        if (!fs.existsSync(path.join(serviceDir, installer))) {
+            return { success: false, error: 'Esta versión del bot no incluye el instalador de yt-dlp.' };
         }
+        const script = `
+            const { installYtDlp } = require('./src/core/binaries/installers/ytdlp.js');
+            installYtDlp().then(version => process.stdout.write('INSTALLED=' + version + '\\n'))
+                .catch(() => { process.exitCode = 1; });
+        `;
+        try {
+            const { stdout } = await promisify(execFile)(resolveNodeBinary(), ['-e', script], {
+                cwd: serviceDir,
+                env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
+                windowsHide: true,
+                timeout: 180_000,
+            });
+            const version = stdout.match(/^INSTALLED=([\w.-]+)$/m)?.[1];
+            if (version) return { success: true, version };
+        } catch { /* Do not forward download logs or environment details to the UI. */ }
+        return { success: false, error: 'No se pudo instalar o verificar yt-dlp. Inténtalo de nuevo cuando no haya descargas activas.' };
     }
 }
 
-module.exports = {
-    UpdaterEngine,
-    isNewerVersion,
-};
+module.exports = { UpdaterEngine, verifyFile, isNewerVersion };

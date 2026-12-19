@@ -1,0 +1,9 @@
+# Solo para etiquetas beta. El actualizador autentica los paquetes mediante
+# la clave pública Ed25519, independiente de la CA de Windows.
+extends: ./electron-builder.yml
+forceCodeSigning: true
+win:
+  signtoolOptions:
+    publisherName: null
+    signingHashAlgorithms:
+      - sha256

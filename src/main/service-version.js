@@ -6,7 +6,7 @@ const path = require('node:path');
 function readServiceVersion(dir) {
     try {
         const manifest = JSON.parse(fs.readFileSync(path.join(dir, '.service-manifest.json'), 'utf8'));
-        return { version: manifest.version, commit: manifest.commit };
+        return { version: manifest.version, commit: manifest.commit, committedAtMs: manifest.committedAtMs };
     } catch {
         try {
             const pkg = JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8'));
@@ -18,15 +18,9 @@ function readServiceVersion(dir) {
 }
 
 function compareVersions(left, right) {
-    const parse = (value) => typeof value === 'string' && /^\d+\.\d+\.\d+$/.test(value)
-        ? value.split('.').map(Number) : null;
-    const a = parse(left);
-    const b = parse(right);
-    if (!a || !b) return null;
-    for (let i = 0; i < 3; i++) {
-        if (a[i] !== b[i]) return Math.sign(a[i] - b[i]);
-    }
-    return 0;
+    const semver = require('semver');
+    if (!semver.valid(left) || !semver.valid(right)) return null;
+    return semver.compare(left, right);
 }
 
 function shouldInstallBundledService(currentDir, bundledDir) {
@@ -34,7 +28,18 @@ function shouldInstallBundledService(currentDir, bundledDir) {
     const current = readServiceVersion(currentDir);
     const bundled = readServiceVersion(bundledDir);
     const order = compareVersions(bundled?.version, current?.version);
-    return order !== null && order > 0;
+    if (order !== 0) return order === 1;
+
+    // Before pinned builds, Desktop wrote Date.now() and several snapshots
+    // shared a package version. Never infer chronology from a commit hash.
+    if (fs.existsSync(path.join(currentDir, '.service-manifest.json')) ||
+        !/^[a-f0-9]{40}$/.test(bundled.commit) || !Number.isSafeInteger(bundled.committedAtMs)) return false;
+    try {
+        const legacy = fs.readFileSync(path.join(currentDir, '.snapshot-version'), 'utf8').trim();
+        return /^[1-9]\d{12}$/.test(legacy) && Number(legacy) < bundled.committedAtMs;
+    } catch {
+        return false;
+    }
 }
 
 module.exports = { readServiceVersion, compareVersions, shouldInstallBundledService };

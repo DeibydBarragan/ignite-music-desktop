@@ -5,6 +5,16 @@ const assert = require('node:assert/strict');
 const { parseEnv, parseConfigFile } = require('../src/main/config-parser');
 
 describe('ConfigParser Unit Tests', () => {
+    test('playback normalization imports booleans, aliases and explicit opt-out without resetting omitted preferences', () => {
+        for (const value of ['false', '0', 'OFF', 'no']) {
+            assert.equal(parseConfigFile('PLAYBACK_LEVELING=' + value, 'settings.env').config.playbackLeveling, false);
+        }
+        assert.equal(parseConfigFile('{"playbackLeveling":false}', 'settings.json').config.playbackLeveling, false);
+        assert.equal(parseConfigFile('EXPERIMENTAL_PLAYBACK_LEVELING=true', '.env').config.playbackLeveling, true);
+        assert.equal(parseConfigFile('PORT=3001', 'settings.env').config.playbackLeveling, undefined);
+        assert.equal(parseConfigFile('PLAYBACK_LEVELING=bad', 'settings.env').success, false);
+    });
+
     test('parseEnv parses key=value pairs, ignores comments and trims quotes', () => {
         const raw = `
 # Comment line

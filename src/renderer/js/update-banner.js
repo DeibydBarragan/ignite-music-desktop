@@ -1,142 +1,78 @@
 'use strict';
 
-/**
- * Initializes the OTA Update Banner and Audio Extractor maintenance controls.
- */
 export function initUpdateBanner() {
-    const updateBanner = document.getElementById('updateBanner');
-    const updateTitle = document.getElementById('updateBannerTitle');
-    const updateSubtitle = document.getElementById('updateBannerSubtitle');
-    const btnApplyUpdate = document.getElementById('btnApplyUpdate');
-    const btnDismissUpdate = document.getElementById('btnDismissUpdate');
+    const api = window.igniteLauncher;
+    const el = id => document.getElementById(id);
+    const fields = { automatic: 'otaAutomatic', download: 'otaDownload', installStopped: 'otaInstall' };
+    const labels = { desktop: 'Desktop', service: 'Servicio' };
+    const btnUpdateExtractors = el('btnUpdateExtractors');
+    const maintenanceStatusLabel = el('maintenanceStatusLabel');
+    let dismissed = '';
+    let current = '';
+    let key = '';
 
-    const btnCheckUpdates = document.getElementById('btnCheckUpdates');
-    const btnUpdateExtractors = document.getElementById('btnUpdateExtractors');
-    const maintenanceStatusLabel = document.getElementById('maintenanceStatusLabel');
-
-    let currentDownloadUrl = '';
-
-    function showBanner(title, subtitle, downloadUrl) {
-        if (!updateBanner) return;
-        if (updateTitle) updateTitle.textContent = title;
-        if (updateSubtitle) updateSubtitle.textContent = subtitle;
-        currentDownloadUrl = downloadUrl || '';
-        if (btnApplyUpdate) {
-            btnApplyUpdate.style.display = downloadUrl ? 'inline-block' : 'none';
+    function render(state) {
+        const { settings, offers, busy, message, errors, history, lastCheck, pending } = state;
+        for (const [field, id] of Object.entries(fields)) el(id).checked = settings[field];
+        el('otaChannel').value = settings.channel;
+        el('otaRollback').hidden = !state.backup;
+        el('otaLast').textContent = lastCheck ? 'Última consulta · ' + new Date(lastCheck).toLocaleString('es') : 'Sin consultas recientes';
+        el('otaBundled').textContent = 'Incluido en Desktop · ' + (state.bundled || '—');
+        el('otaHistory').textContent = history.map(h => new Date(h.date).toLocaleDateString('es') + ' · ' + h.message).join('\n')
+            || 'Sin actualizaciones registradas.';
+        const issues = Object.values(errors);
+        el('otaStatus').textContent = busy || [message, ...issues, pending && 'Validación pendiente al iniciar el bot.'].filter(Boolean).join(' ');
+        el('otaStatus').dataset.error = String(issues.length > 0);
+        for (const control of document.querySelectorAll('.ota button, .ota input, .ota select')) control.disabled = !!busy;
+        for (const kind of Object.keys(labels)) {
+            const offer = offers[kind];
+            el(kind + 'Version').textContent = (state[kind] || '—') + (offer ? ' → ' + offer.version : '');
+            const btn = el(kind + 'Action');
+            btn.hidden = !offer;
+            btn.textContent = !offer?.ready ? 'Descargar' : kind === 'desktop' ? 'Reiniciar y actualizar' : 'Instalar servicio';
+            if (kind === 'service' && pending) btn.disabled = true;
         }
-        updateBanner.style.display = 'flex';
+        current = offers.desktop ? 'desktop' : offers.service && !pending ? 'service' : '';
+        const offer = offers[current];
+        key = offer ? current + offer.version + offer.ready : message || '';
+        const banner = el('updateBanner');
+        const alert = message && /restaurado|recuperar|cola|no se pudo/i.test(message);
+        banner.style.display = key !== dismissed && (current || alert) ? 'flex' : 'none';
+        el('updateBannerTitle').textContent = offer ? labels[current] + ' ' + offer.version : 'Actualizaciones';
+        el('updateBannerSubtitle').textContent = busy || (alert && message) || (offer?.ready
+            ? 'Descarga verificada. Puedes instalarla ahora o más tarde.' : 'Hay una nueva versión disponible.');
+        el('btnApplyUpdate').style.display = current ? '' : 'none';
+        el('btnApplyUpdate').disabled = !!busy;
+        if (current) el('btnApplyUpdate').textContent = el(current + 'Action').textContent;
     }
 
-    function hideBanner() {
-        if (!updateBanner) return;
-        updateBanner.style.display = 'none';
+    async function run(promise) {
+        try { render(await promise); }
+        catch { el('otaStatus').textContent = 'No se pudo contactar con el actualizador.'; }
     }
 
-    if (btnDismissUpdate) {
-        btnDismissUpdate.addEventListener('click', hideBanner);
+    for (const kind of Object.keys(labels)) {
+        el(kind + 'Action').onclick = () => run(api.applyUpdate(kind));
     }
-
-    if (btnApplyUpdate) {
-        btnApplyUpdate.addEventListener('click', async () => {
-            if (!currentDownloadUrl) return;
-
-            btnApplyUpdate.disabled = true;
-            const originalText = btnApplyUpdate.textContent;
-            btnApplyUpdate.textContent = 'Descargando...';
-
-            if (updateSubtitle) {
-                updateSubtitle.textContent = 'Descargando paquete de actualización...';
-            }
-
-            try {
-                const res = await window.igniteLauncher.applyUpdate(currentDownloadUrl);
-                if (res.success) {
-                    btnApplyUpdate.textContent = '¡Listo!';
-                    if (updateSubtitle) {
-                        updateSubtitle.textContent = '¡Actualización aplicada con éxito! El bot se ha reiniciado.';
-                    }
-                    setTimeout(() => {
-                        hideBanner();
-                        btnApplyUpdate.disabled = false;
-                        btnApplyUpdate.textContent = originalText;
-                    }, 3000);
-                } else {
-                    btnApplyUpdate.disabled = false;
-                    btnApplyUpdate.textContent = 'Reintentar';
-                    if (updateSubtitle) {
-                        updateSubtitle.textContent = `Error al actualizar: ${res.error || 'Fallo desconocido'}`;
-                    }
-                }
-            } catch (err) {
-                btnApplyUpdate.disabled = false;
-                btnApplyUpdate.textContent = 'Reintentar';
-                if (updateSubtitle) {
-                    updateSubtitle.textContent = `Error: ${err.message}`;
-                }
-            }
-        });
+    el('btnApplyUpdate').onclick = () => run(api.applyUpdate(current));
+    el('btnDismissUpdate').onclick = () => { dismissed = key; el('updateBanner').style.display = 'none'; };
+    el('btnCheckUpdates').onclick = () => { dismissed = ''; return run(api.checkForUpdates()); };
+    el('otaRollback').onclick = () => run(api.rollbackUpdate());
+    for (const id of ['otaChannel', ...Object.values(fields)]) {
+        el(id).onchange = async () => {
+            const next = { channel: el('otaChannel').value };
+            for (const [field, input] of Object.entries(fields)) next[field] = el(input).checked;
+            await run(api.setUpdateSettings(next));
+            if (id === 'otaChannel' && next.automatic) await run(api.checkForUpdates());
+        };
     }
-
-    // Progress updates from main process
-    if (window.igniteLauncher && typeof window.igniteLauncher.onUpdateProgress === 'function') {
-        window.igniteLauncher.onUpdateProgress((progress) => {
-            if (updateSubtitle && progress.percent > 0) {
-                const transferredKb = Math.round((progress.transferred || 0) / 1024);
-                updateSubtitle.textContent = `Descargando actualización: ${progress.percent}% (${transferredKb} KB)...`;
-            }
-        });
-    }
-
-    // Status changed listener
-    if (window.igniteLauncher && typeof window.igniteLauncher.onUpdaterStatus === 'function') {
-        window.igniteLauncher.onUpdaterStatus((status) => {
-            console.log('[Updater Status]:', status);
-            if (status.state === 'rolled-back') {
-                showBanner(
-                    '⚠️ Versión revertida automáticamente',
-                    'La actualización falló durante el arranque en los primeros 10 segundos. Se restauró la versión previa estable sin intervención.',
-                    ''
-                );
-            }
-        });
-    }
-
-    // Check for updates
-    async function checkForUpdates(manual = false) {
-        if (maintenanceStatusLabel && manual) {
-            maintenanceStatusLabel.textContent = 'Buscando actualizaciones...';
-        }
-
-        try {
-            const res = await window.igniteLauncher.checkForUpdates();
-            if (res.available) {
-                showBanner(
-                    `Nueva versión disponible: ${res.latestVersion}`,
-                    `Versión actual: ${res.currentVersion}. Hay una nueva entrega disponible en GitHub Releases.`,
-                    res.downloadUrl
-                );
-                if (maintenanceStatusLabel && manual) {
-                    maintenanceStatusLabel.textContent = `¡Nueva versión ${res.latestVersion} disponible!`;
-                    maintenanceStatusLabel.style.color = '#f97316';
-                }
-            } else {
-                if (maintenanceStatusLabel && manual) {
-                    maintenanceStatusLabel.textContent = 'Tienes la versión más reciente instalada.';
-                    maintenanceStatusLabel.style.color = 'var(--status-online)';
-                }
-            }
-        } catch (err) {
-            if (maintenanceStatusLabel && manual) {
-                maintenanceStatusLabel.textContent = `Error al verificar: ${err.message}`;
-                maintenanceStatusLabel.style.color = '#ef4444';
-            }
-        }
-    }
-
-    // Manual update check button
-    if (btnCheckUpdates) {
-        btnCheckUpdates.addEventListener('click', () => checkForUpdates(true));
-    }
+    api.onUpdaterStatus(render);
+    api.onUpdateProgress(({ kind, percent }) => {
+        const text = 'Descargando ' + labels[kind] + ' · ' + percent + ' %';
+        el('otaStatus').textContent = text;
+        el('updateBannerSubtitle').textContent = text;
+    });
+    void run(api.getUpdates());
 
     // Audio extractors (yt-dlp) updater
     if (btnUpdateExtractors) {
@@ -170,7 +106,4 @@ export function initUpdateBanner() {
             }
         });
     }
-
-    // Auto-check on boot
-    checkForUpdates(false).catch(() => {});
 }

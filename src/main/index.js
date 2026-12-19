@@ -144,7 +144,7 @@ app.whenReady().then(() => {
 
 // Platform lifecycle & clean process tree teardown
 app.on('before-quit', async (event) => {
-    if (isShuttingDown) return;
+    if (isShuttingDown || app.installingUpdate) return;
     app.isQuitting = true;
     if (mainWindow && !mainWindow.isDestroyed()) {
         mainWindow.removeAllListeners('close');

@@ -15,6 +15,7 @@ const DEFAULT_CONFIG = {
     supabaseUrl: '',
     supabaseKey: '',
     minimizeToTray: false,
+    playbackLeveling: true,
     voiceEnabled: false,
     groqApiKey: '',
 };
@@ -55,6 +56,10 @@ function validateConfig(config) {
     const portNum = Number(config.port);
     if (!Number.isInteger(portNum) || portNum < 1024 || portNum > 65535) {
         errors.push('El puerto debe ser un número entero entre 1024 y 65535 (por defecto: 3001).');
+    }
+
+    if (config.playbackLeveling !== undefined && typeof config.playbackLeveling !== 'boolean') {
+        errors.push('El ajuste de normalización de volumen debe estar activado o desactivado.');
     }
 
     if (config.voiceEnabled) {

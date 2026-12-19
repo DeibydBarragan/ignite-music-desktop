@@ -8,12 +8,18 @@ const { EventEmitter } = require('node:events');
 const CF_URL_REGEX = /https:\/\/[a-z0-9-]+\.trycloudflare\.com/i;
 
 class TunnelSupervisor extends EventEmitter {
-    constructor() {
+    constructor(spawnProcess = spawn) {
         super();
+        this.spawnProcess = spawnProcess;
         this.child = null;
         this.url = null;
-        this.state = 'stopped'; // 'stopped' | 'connecting' | 'connected' | 'error'
+        this.state = 'stopped';
+        this.retrySeconds = null;
         this.port = null;
+        this.error = null;
+        this.cancelStart = null;
+        this.generation = 0;
+        this.reconnectTimer = null;
     }
 
     getStatus() {
@@ -21,10 +27,13 @@ class TunnelSupervisor extends EventEmitter {
             state: this.state,
             url: this.url,
             port: this.port,
+            error: this.error,
+            retrySeconds: this.retrySeconds,
         };
     }
 
     setState(newState) {
+        if (newState !== 'retrying') this.retrySeconds = null;
         if (this.state === newState) return;
         this.state = newState;
         this.emit('status-changed', this.getStatus());
@@ -59,39 +68,58 @@ class TunnelSupervisor extends EventEmitter {
             return { success: true, url: this.url };
         }
 
-        await this.stop();
+        const stopping = this.stop();
+        const generation = this.generation;
+        await stopping;
+        if (generation !== this.generation) return { success: false, error: 'CANCELLED' };
 
         this.port = port;
         this.url = null;
+        this.error = null;
         this.setState('connecting');
 
         const binary = this.resolveBinary();
 
         return new Promise((resolve) => {
             let settled = false;
+            let output = '';
 
             const timer = setTimeout(() => {
                 if (!settled) {
                     settled = true;
+                    this.cancelStart = null;
+                    this.error = 'TIMEOUT_WAITING_FOR_TUNNEL_URL';
+                    const child = this.child;
+                    this.child = null;
+                    child?.kill();
                     this.setState('error');
-                    this.stop();
                     resolve({ success: false, error: 'TIMEOUT_WAITING_FOR_TUNNEL_URL' });
                 }
             }, timeoutMs);
             timer.unref?.();
+            this.cancelStart = () => {
+                if (settled) return;
+                settled = true;
+                clearTimeout(timer);
+                this.cancelStart = null;
+                resolve({ success: false, error: 'CANCELLED' });
+            };
 
             try {
-                this.child = spawn(binary, ['tunnel', '--protocol', 'http2', '--url', `http://127.0.0.1:${port}`, '--no-autoupdate'], {
+                this.child = this.spawnProcess(binary, ['tunnel', '--protocol', 'http2', '--url', `http://127.0.0.1:${port}`, '--no-autoupdate'], {
                     stdio: ['ignore', 'pipe', 'pipe'],
                     windowsHide: true,
                 });
 
                 const onData = (chunk) => {
+                    if (settled) return;
                     const text = chunk.toString();
-                    const match = text.match(CF_URL_REGEX);
-                    if (match && !settled) {
+                    output = (output + text).slice(-8192);
+                    const match = output.match(CF_URL_REGEX);
+                    if (match && /registered tunnel connection/i.test(output) && !settled) {
                         settled = true;
                         clearTimeout(timer);
+                        this.cancelStart = null;
                         this.url = match[0];
                         this.setState('connected');
                         this.emit('url-ready', this.url);
@@ -106,22 +134,37 @@ class TunnelSupervisor extends EventEmitter {
                     if (!settled) {
                         settled = true;
                         clearTimeout(timer);
+                        this.cancelStart = null;
+                        this.error = err.message;
                         this.setState('error');
                         resolve({ success: false, error: err.message });
                     }
                 });
 
-                this.child.on('exit', () => {
+                const child = this.child;
+                child.on('exit', (code) => {
+                    if (this.child !== child) return;
                     this.child = null;
                     this.url = null;
-                    if (this.state !== 'stopped') {
-                        this.setState('stopped');
+                    if (!settled) {
+                        settled = true;
+                        clearTimeout(timer);
+                        this.cancelStart = null;
+                        this.error = /(?:status\s*429|\b429\b)/i.test(output) ? 'RATE_LIMITED' : `CLOUDFLARED_EXIT_${code ?? 'UNKNOWN'}`;
+                        this.setState('error');
+                        resolve({ success: false, error: this.error });
+                    } else if (this.state === 'connected') {
+                        this.error = 'TUNNEL_DISCONNECTED';
+                        this.setState('error');
+                        if (generation === this.generation) this.scheduleReconnect(0);
                     }
                 });
             } catch (err) {
                 if (!settled) {
                     settled = true;
                     clearTimeout(timer);
+                    this.cancelStart = null;
+                    this.error = err.message;
                     this.setState('error');
                     resolve({ success: false, error: err.message });
                 }
@@ -129,7 +172,32 @@ class TunnelSupervisor extends EventEmitter {
         });
     }
 
+    // Only recover a previously connected tunnel. Initial startup retries
+    // belong to the launcher, and an explicit stop cancels both timers and I/O.
+    scheduleReconnect(attempt) {
+        const delay = Math.min(60, 5 * 2 ** attempt);
+        const generation = this.generation;
+        this.reconnectTimer = setTimeout(async () => {
+            this.reconnectTimer = null;
+            if (generation !== this.generation) return;
+            const pending = this.start(this.port);
+            const retryGeneration = this.generation;
+            const result = await pending;
+            if (retryGeneration === this.generation && !result.success && result.error !== 'CANCELLED') {
+                this.scheduleReconnect(attempt + 1);
+            }
+        }, delay * 1000);
+        this.reconnectTimer.unref?.();
+        this.retrySeconds = delay;
+        this.setState('retrying');
+    }
+
     async stop() {
+        this.generation += 1;
+        clearTimeout(this.reconnectTimer);
+        this.reconnectTimer = null;
+        this.cancelStart?.();
+        this.error = null;
         if (!this.child || this.child.killed) {
             this.url = null;
             this.setState('stopped');

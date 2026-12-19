@@ -6,7 +6,9 @@
  * to Supabase bot_status table so web dashboards discover it dynamically.
  */
 class SupabaseAnnouncer {
-    constructor() {
+    constructor(request = globalThis.fetch) {
+        this.request = request;
+        this.pending = Promise.resolve();
         this.timer = null;
         this.lastUrl = null;
         this.config = null;
@@ -16,28 +18,39 @@ class SupabaseAnnouncer {
         this.config = config;
     }
 
-    async announce(url, customConfig) {
+    announce(url, customConfig) {
         const cfg = customConfig || this.config;
-        if (!cfg?.supabaseUrl || !cfg?.supabaseKey) return false;
+        if (!cfg?.supabaseUrl || !cfg?.supabaseKey) return Promise.resolve(false);
 
         const targetUrl = url !== undefined ? url : this.lastUrl;
+        const previous = this.lastUrl;
+        if (!targetUrl && !previous) return this.pending;
         this.lastUrl = targetUrl;
 
+        // Finish writes in order so an old heartbeat cannot undo a reconnect.
+        this.pending = this.pending.then(() => this.write(cfg, targetUrl, previous));
+        return this.pending;
+    }
+
+    async write(cfg, targetUrl, previous) {
         try {
-            const endpoint = `${cfg.supabaseUrl.replace(/\/+$/, '')}/rest/v1/bot_status`;
+            let endpoint = `${cfg.supabaseUrl.replace(/\/+$/, '')}/rest/v1/bot_status`;
+            // Never clear the address of a different launcher.
+            if (!targetUrl) endpoint += `?id=eq.music&api_url=eq.${encodeURIComponent(previous)}`;
             const payload = {
                 id: 'music',
                 api_url: targetUrl || '',
                 updated_at: targetUrl ? new Date().toISOString() : new Date(0).toISOString(),
             };
 
-            const res = await fetch(endpoint, {
-                method: 'POST',
+            const res = await this.request(endpoint, {
+                method: targetUrl ? 'POST' : 'PATCH',
+                signal: AbortSignal.timeout(8000),
                 headers: {
                     apikey: cfg.supabaseKey,
                     Authorization: `Bearer ${cfg.supabaseKey}`,
                     'Content-Type': 'application/json',
-                    Prefer: 'resolution=merge-duplicates',
+                    Prefer: targetUrl ? 'resolution=merge-duplicates' : 'return=minimal',
                 },
                 body: JSON.stringify(payload),
             });
@@ -67,10 +80,11 @@ class SupabaseAnnouncer {
         }
     }
 
-    async clear() {
+    clear() {
         this.stopHeartbeat();
-        await this.announce('');
+        const pending = this.announce('');
         this.lastUrl = null;
+        return pending;
     }
 }
 

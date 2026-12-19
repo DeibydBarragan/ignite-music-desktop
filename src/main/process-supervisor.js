@@ -53,6 +53,7 @@ class ProcessSupervisor extends EventEmitter {
             pid: this.child?.pid || null,
             uptime: this.startedAt ? Math.floor((Date.now() - this.startedAt) / 1000) : 0,
             exitCode: this.exitCode,
+            playbackLeveling: ['starting', 'running'].includes(this.state) ? this.playbackLeveling : null,
         };
     }
 
@@ -139,6 +140,8 @@ class ProcessSupervisor extends EventEmitter {
 
         // Wait for ready log by default unless explicitly disabled
         this.waitForReady = options.waitForReady !== false;
+        // Keep the value passed at startup independent from subsequent settings edits.
+        this.playbackLeveling = envOverrides.PLAYBACK_LEVELING !== 'false';
         this.setState('starting');
         this.startedAt = Date.now();
         this.exitCode = null;
