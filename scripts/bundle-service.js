@@ -112,18 +112,14 @@ function bundleService() {
     {
         console.log(`[bundle-service] Copying bot from ${sourceDir} to ${targetDir}...`);
         
-        // The desktop supervisor launches the Node service. Do not copy the
-        // parallel Rust workspace and its local build artifacts into the app.
-        const ignoredDirs = new Set(['.git', '.github', 'data', 'test', 'bin', 'rust']);
-        const ignoredFiles = new Set(['.env', 'cookies.txt']);
-
-        for (const entry of fs.readdirSync(sourceDir)) {
-            if (ignoredDirs.has(entry) || ignoredFiles.has(entry)) continue;
+        // Only the runtime belongs in the installer. Local captures and credentials stay out.
+        for (const entry of ['index.js', 'shard.js', 'src', 'languages', 'node_modules', 'package.json', 'package-lock.json']) {
             const srcPath = path.join(sourceDir, entry);
+            if (!fs.existsSync(srcPath)) throw new Error('Missing service file: ' + entry);
             const destPath = path.join(targetDir, entry);
 
             copyRecursive(srcPath, destPath, (_full, name) => {
-                return name !== '.git' && name !== '.env';
+                return name !== '.git' && !name.startsWith('.env') && name !== 'cookies.txt';
             });
         }
         pruneUnnecessaryFiles(targetDir);
