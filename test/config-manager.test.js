@@ -1,5 +1,7 @@
 'use strict';
 
+require('./offline-electron');
+
 const { test, describe, beforeEach, afterEach } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -65,6 +67,36 @@ describe('Fase 2: ConfigManager & Credentials Security Tests', () => {
         });
         assert.equal(valid.valid, true);
         assert.equal(valid.errors.length, 0);
+    });
+
+    test('Sound requires secure storage and is scoped to voice on the configured bot and guild', () => {
+        const manager = new ConfigManager(tmpDir);
+        const { parseConfigFile } = require('../src/main/config-parser');
+        const base = {
+            discordToken: 'dummy-discord-token-not-for-use', clientId: '102938475647381928',
+            clientSecret: 'test-only-client-secret', guildId: '987654321098765432',
+            apiSecret: 'x'.repeat(32), port: 3001, voiceEnabled: true, groqApiKey: 'test-key',
+        };
+        const key = 'sound-only-dummy';
+        const parsed = parseConfigFile('IGNITE_SOUND_API_SECRET=' + key, '.env');
+        assert.equal(parsed.config.soundApiSecret, key);
+        assert.equal(parseConfigFile('IGNITE_SOUND_API_URL=https://other.example\nIGNITE_SOUND_API_SECRET=' + key, '.env').success, false);
+        const imported = { ...base, soundApiSecret: parsed.config.soundApiSecret };
+        assert.equal(manager.saveConfig(imported).success, false);
+        const encrypt = manager.encryptField.bind(manager);
+        const decrypt = manager.decryptField.bind(manager);
+        manager.encryptField = value => value === key ? 'enc:safe:mock' : encrypt(value);
+        manager.decryptField = value => value === 'enc:safe:mock' ? key : decrypt(value);
+        assert.ok(manager.saveConfig(imported).success);
+        assert.ok(!fs.readFileSync(manager.configFile, 'utf8').includes(key));
+        assert.ok(!manager.formatEnvContent(imported).includes(key));
+        assert.equal(manager.loadConfig().soundApiSecret, undefined);
+        assert.ok(manager.saveConfig(base).success);
+        assert.deepEqual(manager.soundEnvironment(base), { IGNITE_SOUND_API_SECRET: key });
+        assert.deepEqual(manager.soundEnvironment({ ...base, voiceEnabled: false }), {});
+        assert.deepEqual(manager.soundEnvironment({ ...base, guildId: '123456789012345678' }), {});
+        assert.ok(manager.saveConfig({ ...base, soundApiSecret: '' }).success);
+        assert.deepEqual(manager.soundEnvironment(base), {});
     });
 
     test('normalization defaults on and preserves explicit opt-out through partial updates and .env regeneration', () => {

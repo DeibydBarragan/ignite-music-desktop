@@ -260,7 +260,12 @@ function registerIpcHandlers(mainWindow, customConfig, customAuth, customSupervi
         pendingTunnelUrl = result.url || tunnel.url;
         publishedTunnelUrl = null;
         configManager.writeEnvFile(serviceDir, config);
-        const startResult = await supervisor.start(serviceDir, getEnvOverrides(config), { waitForReady: true });
+        const env = getEnvOverrides(config);
+        // A custom Sound endpoint must provide its own credentials.
+        if (!process.env.IGNITE_SOUND_API_URL && !process.env.IGNITE_SOUND_API_SECRET) {
+            Object.assign(env, configManager.soundEnvironment?.(config));
+        }
+        const startResult = await supervisor.start(serviceDir, env, { waitForReady: true });
         if (generation === startupGeneration && updater.pendingHealth) {
             void updates.validate(config, () => generation !== startupGeneration);
         }

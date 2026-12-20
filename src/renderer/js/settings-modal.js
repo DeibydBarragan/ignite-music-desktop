@@ -181,6 +181,7 @@ export function initSettingsModal(optionsOrOnSaveSuccess) {
                 const cookiesToKeep = currentLoadedConfig?.cookiesFile || inputCookiesFile?.value || '';
                 currentLoadedConfig = {
                     ...currentLoadedConfig,
+                    soundApiSecret: undefined,
                     ...res.config,
                     cookiesFile: cookiesToKeep,
                 };
@@ -219,6 +220,8 @@ export function initSettingsModal(optionsOrOnSaveSuccess) {
                 minimizeToTray: checkboxMinimizeToTray ? checkboxMinimizeToTray.checked : false,
                 playbackLeveling: playback.value,
                 voiceEnabled: checkboxVoiceEnabled ? checkboxVoiceEnabled.checked : false,
+                soundApiSecret: currentLoadedConfig?.clientId === inputClientId.value.trim()
+                    && currentLoadedConfig.guildId === inputGuildId.value.trim() ? currentLoadedConfig.soundApiSecret : undefined,
                 groqApiKey: groqApiKeyTyped !== '' ? groqApiKeyTyped : (currentLoadedConfig?.groqApiKey || ''),
             };
 

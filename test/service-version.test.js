@@ -1,5 +1,7 @@
 'use strict';
 
+require('./offline-electron');
+
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');

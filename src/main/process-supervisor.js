@@ -164,9 +164,10 @@ class ProcessSupervisor extends EventEmitter {
             ...envOverrides,
             IGNITE_DIAGNOSTICS: '1',
             ELECTRON_RUN_AS_NODE: '1',
-            FORCE_COLOR: '1',
             NODE_ENV: 'production',
         };
+        // The launcher renders plain text. Never force ANSI colors over NO_COLOR.
+        if (mergedEnv.NO_COLOR !== undefined) delete mergedEnv.FORCE_COLOR;
 
         this.emitLog({
             type: 'stdout',

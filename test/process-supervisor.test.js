@@ -1,5 +1,7 @@
 'use strict';
 
+require('./offline-electron');
+
 const { test, describe, beforeEach, afterEach } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -94,6 +96,9 @@ describe('Fase 4: Process Supervisor Tests', () => {
 
         // Create mock index.js that writes logs and stays alive until SIGTERM
         const mockScript = `
+            if (process.env.NO_COLOR !== '1' || process.env.FORCE_COLOR !== undefined) {
+                throw Error('Conflicting color settings');
+            }
             console.log('Bot initialized successfully');
             console.error('Warning: Audio buffer warm');
             setInterval(() => {}, 1000);
@@ -107,7 +112,7 @@ describe('Fase 4: Process Supervisor Tests', () => {
         const logs = [];
         supervisor.on('log', (entry) => logs.push(entry));
 
-        const startRes = supervisor.start(tmpDir, {}, { waitForReady: false });
+        const startRes = supervisor.start(tmpDir, { NO_COLOR: '1', FORCE_COLOR: '1' }, { waitForReady: false });
         assert.equal(startRes.success, true);
         assert.ok(startRes.pid > 0);
         assert.equal(supervisor.getStatus().state, 'running');

@@ -96,6 +96,22 @@ class ConfigManager {
         }
     }
 
+    // Keep the Sound credential out of config:get and the generated .env file.
+    storedSoundKey(config) {
+        if (!fs.existsSync(this.configFile)) return '';
+        let saved;
+        try { saved = JSON.parse(fs.readFileSync(this.configFile, 'utf8')); } catch { return ''; }
+        if (saved.clientId !== String(config.clientId) || saved.guildId !== String(config.guildId)) return '';
+        const key = saved.soundApiSecret;
+        return typeof key === 'string' && key.startsWith('enc:safe:') ? key : '';
+    }
+
+    soundEnvironment(config) {
+        if (!config.voiceEnabled) return {};
+        const key = this.decryptField(this.storedSoundKey(config));
+        return key ? { IGNITE_SOUND_API_SECRET: key } : {};
+    }
+
     /**
      * Saves configuration to disk with encrypted sensitive fields.
      *
@@ -108,7 +124,15 @@ class ConfigManager {
             return { success: false, errors: validation.errors };
         }
 
+        const imported = newConfig.soundApiSecret;
+        const soundKey = imported === undefined
+            ? this.storedSoundKey(newConfig) : this.encryptField(String(imported).trim());
+        if (soundKey && !soundKey.startsWith('enc:safe:')) {
+            return { success: false, errors: ['No se pudo cifrar la clave de Ignite Sound.'] };
+        }
+
         const toStore = {
+            ...(soundKey ? { soundApiSecret: soundKey } : {}),
             discordToken: this.encryptField(newConfig.discordToken.trim()),
             clientId: String(newConfig.clientId).trim(),
             clientSecret: this.encryptField(newConfig.clientSecret.trim()),

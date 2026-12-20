@@ -119,6 +119,7 @@ function parseConfigFile(content, filename = '') {
         'playbackLeveling', 'PLAYBACK_LEVELING', 'EXPERIMENTAL_PLAYBACK_LEVELING',
         'voiceEnabled', 'VOICE_ENABLED',
         'groqApiKey', 'GROQ_API_KEY',
+        'IGNITE_SOUND_API_SECRET', 'soundApiSecret',
     ];
     const foundKeysCount = recognizedKeys.filter(k => raw[k] !== undefined && String(raw[k]).trim() !== '').length;
 
@@ -153,6 +154,11 @@ function parseConfigFile(content, filename = '') {
         ? (String(raw.voiceEnabled).toLowerCase() === 'true' || Boolean(raw.voiceEnabled))
         : (raw.VOICE_ENABLED !== undefined ? String(raw.VOICE_ENABLED).toLowerCase() === 'true' : false);
     const groqApiKey = raw.groqApiKey || raw.GROQ_API_KEY || '';
+    const soundSecret = raw.soundApiSecret ?? raw.IGNITE_SOUND_API_SECRET;
+    const soundUrl = String(raw.IGNITE_SOUND_API_URL || raw.soundApiUrl || '').trim().replace(/\/+$/, '');
+    if (soundSecret && soundUrl && soundUrl !== 'https://wsnbbnbdc7.execute-api.us-east-2.amazonaws.com/sound') {
+        return { success: false, error: 'Configura la URL y la clave de Sound personalizadas en el entorno del launcher.' };
+    }
 
     // 4. Validate essential fields required to operate the bot
     const missingFields = [];
@@ -181,6 +187,7 @@ function parseConfigFile(content, filename = '') {
             ...(normalized ? { playbackLeveling: ['true', '1', 'on', 'yes'].includes(normalized) } : {}),
             voiceEnabled,
             groqApiKey: String(groqApiKey).trim(),
+            ...(soundSecret !== undefined ? { soundApiSecret: String(soundSecret).trim() } : {}),
         },
     };
 }
