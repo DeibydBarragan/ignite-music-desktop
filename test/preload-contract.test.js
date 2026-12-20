@@ -40,6 +40,11 @@ describe('Fase 1: Electron Scaffolding & IPC Contract Tests', () => {
         assert.ok(exposedApi, 'API object should be exposed');
 
         // Check required methods
+        assert.equal(typeof exposedApi.getDiagnostics, 'function');
+        assert.equal(typeof exposedApi.changeNotification, 'function');
+        const unsubscribe = exposedApi.onDiagnostics(() => {});
+        unsubscribe();
+        assert.equal(mockIpcRenderer.removeListener.mock.callCount(), 1);
         assert.equal(typeof exposedApi.ping, 'function');
         assert.equal(typeof exposedApi.getAppInfo, 'function');
         assert.equal(typeof exposedApi.getStatus, 'function');
@@ -133,6 +138,7 @@ describe('Fase 1: Electron Scaffolding & IPC Contract Tests', () => {
 
         const { registerIpcHandlers, isServiceActive } = require('../src/main/ipc-handlers');
         const mockWindow = {
+            once: mock.fn(),
             isDestroyed: () => false,
             minimize: mock.fn(),
             maximize: mock.fn(),
@@ -147,6 +153,8 @@ describe('Fase 1: Electron Scaffolding & IPC Contract Tests', () => {
         registerIpcHandlers(mockWindow);
 
         // Verify registered handle channels
+        assert.ok(registeredHandlers.has('diagnostics:change'));
+        assert.equal(registeredHandlers.get('diagnostics:get')().state, 'stopped');
         assert.ok(registeredHandlers.has('app:ping'));
         assert.ok(registeredHandlers.has('app:get-info'));
         assert.ok(registeredHandlers.has('service:get-status'));

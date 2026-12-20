@@ -12,6 +12,8 @@ const ALLOWED_SEND_CHANNELS = new Set([
 ]);
 
 const ALLOWED_INVOKE_CHANNELS = new Set([
+    'diagnostics:get',
+    'diagnostics:change',
     'app:ping',
     'app:get-info',
     'service:get-status',
@@ -40,6 +42,7 @@ const ALLOWED_INVOKE_CHANNELS = new Set([
 ]);
 
 const ALLOWED_LISTEN_CHANNELS = new Set([
+    'diagnostics:changed',
     'service:status-changed',
     'service:log-entry',
     'service:logs-cleared',
@@ -53,6 +56,14 @@ const ALLOWED_LISTEN_CHANNELS = new Set([
  * Secure contextBridge exposed to renderer as window.igniteLauncher
  */
 contextBridge.exposeInMainWorld('igniteLauncher', {
+    getDiagnostics: () => ipcRenderer.invoke('diagnostics:get'),
+    changeNotification: (key, enabled) => ipcRenderer.invoke('diagnostics:change', key, enabled),
+    onDiagnostics: callback => {
+        if (typeof callback !== 'function') return () => {};
+        const receive = (_event, snapshot) => callback(snapshot);
+        ipcRenderer.on('diagnostics:changed', receive);
+        return () => ipcRenderer.removeListener('diagnostics:changed', receive);
+    },
     ping: () => ipcRenderer.invoke('app:ping'),
     getAppInfo: () => ipcRenderer.invoke('app:get-info'),
 

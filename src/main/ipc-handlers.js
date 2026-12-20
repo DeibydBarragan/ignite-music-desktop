@@ -1,6 +1,6 @@
 'use strict';
 
-const { ipcMain, app, dialog } = require('electron');
+const { ipcMain, app, dialog, Notification } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
 const crypto = require('node:crypto');
@@ -175,6 +175,9 @@ function registerIpcHandlers(mainWindow, customConfig, customAuth, customSupervi
 
     const safeSend = (ch, data) => !mainWindow.isDestroyed() && mainWindow.webContents.send(ch, data);
 
+    const reportUpdates = require('./diagnostics').installDiagnostics({
+        mainWindow, supervisor, tunnel, directory:configManager.dataDir, ipcMain, Notification, app, safeSend,
+    });
     let startupPromise = null;
     let startupGeneration = 0;
     let pendingTunnelUrl = null;
@@ -347,7 +350,10 @@ function registerIpcHandlers(mainWindow, customConfig, customAuth, customSupervi
         engine: updater, client, desktop: app.getVersion(), dataDir: configManager.dataDir,
         bundled: readServiceVersion(path.join(resources, 'service', 'bundled'))?.version,
         enabled: Boolean(client), isStarting, state: () => supervisor.getStatus().state,
-        notify: snapshot => safeSend('updater:status-changed', snapshot),
+        notify: snapshot => {
+            reportUpdates(snapshot.offers);
+            safeSend('updater:status-changed', snapshot);
+        },
         progress: progress => safeSend('updater:download-progress', progress),
         switchService: updates.switchService, installDesktop: updates.installDesktop,
     });

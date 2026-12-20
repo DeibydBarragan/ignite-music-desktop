@@ -7,6 +7,7 @@ import { initAuthView } from './auth-view.js';
 import { initLogViewer } from './log-viewer.js';
 import { initServiceControls } from './service-controls.js';
 import { initTunnelCard } from './tunnel-card.js';
+import { initDiagnostics } from './diagnostics.js';
 import { initUpdateBanner } from './update-banner.js';
 import { showToast } from './toast.js';
 import { Icons } from './icons.js';
@@ -128,6 +129,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     initServiceControls();
     initTunnelCard();
     initUpdateBanner();
+    initDiagnostics();
 
     // Dual-readiness toast coordinator: triggers once when both bot and Cloudflare tunnel are active
     let currentBotState = 'stopped';

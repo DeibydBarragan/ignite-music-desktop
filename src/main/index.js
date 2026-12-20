@@ -14,6 +14,12 @@ const { createTray } = require('./tray-manager');
 const { registerIpcHandlers, stopAllServices, isServiceActive } = require('./ipc-handlers');
 const { ConfigManager } = require('./config-manager');
 
+if (process.platform === 'win32') app.setAppUserModelId('com.deibydbarragan.ignite-music-launcher');
+const smoke = !app.isPackaged && process.argv.includes('--smoke-diagnostics');
+if (smoke) {
+    const dir = require('node:fs').mkdtempSync(path.join(require('node:os').tmpdir(), 'ignite-smoke-'));
+    app.setPath('userData', dir);
+}
 const configManager = new ConfigManager();
 
 // Prevent multiple instances of the launcher
@@ -49,6 +55,11 @@ function createWindow() {
 
     // Register IPC channels
     registerIpcHandlers(mainWindow);
+
+    if (smoke) {
+        require('../../scripts/smoke-diagnostics')(app, mainWindow);
+        return;
+    }
 
     // Initialize System Tray
     const resourcesDir = path.join(__dirname, '../../resources');

@@ -141,6 +141,7 @@ class ProcessSupervisor extends EventEmitter {
         // Wait for ready log by default unless explicitly disabled
         this.waitForReady = options.waitForReady !== false;
         // Keep the value passed at startup independent from subsequent settings edits.
+        this.apiPort = Number(envOverrides.API_PORT || envOverrides.PORT || 3001);
         this.playbackLeveling = envOverrides.PLAYBACK_LEVELING !== 'false';
         this.setState('starting');
         this.startedAt = Date.now();
@@ -161,6 +162,7 @@ class ProcessSupervisor extends EventEmitter {
         const mergedEnv = {
             ...process.env,
             ...envOverrides,
+            IGNITE_DIAGNOSTICS: '1',
             ELECTRON_RUN_AS_NODE: '1',
             FORCE_COLOR: '1',
             NODE_ENV: 'production',
@@ -215,6 +217,9 @@ class ProcessSupervisor extends EventEmitter {
             });
         };
 
+        child.on('message', message => {
+            if (this.child === child && message?.igniteMonitor) this.emit('diagnostic', message);
+        });
         pipeStream(child.stdout, 'stdout');
         pipeStream(child.stderr, 'stderr');
 

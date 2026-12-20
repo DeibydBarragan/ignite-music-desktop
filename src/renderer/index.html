@@ -8,6 +8,7 @@
     <link rel="stylesheet" href="css/fonts.css">
     <link rel="stylesheet" href="css/app.css">
     <link rel="stylesheet" href="css/launcher.css">
+    <link rel="stylesheet" href="css/diagnostics.css">
 </head>
 <body>
     <header class="app-header">
@@ -211,9 +212,17 @@
                             <span class="vitals-icon-slot">⚡</span>
                             <span>Diagnóstico</span>
                         </div>
-                        <span class="badge-pill-status pill-status-online">En Vivo</span>
+                        <span class="badge-pill-status" id="monitorStatus">Sin conexión</span>
                     </div>
 
+                    <div id="monitorStats" class="monitor-stats"></div>
+                    <div class="monitor-history">
+                        <div><span>CPU</span><span>Últimos 60 s</span></div>
+                        <svg id="monitorLine" role="img" aria-label="Uso de CPU durante el último minuto" viewBox="0 0 280 52" preserveAspectRatio="none"></svg>
+                    </div>
+                    <button type="button" class="btn btn-secondary btn-sm btn-block" id="openMonitor">Rendimiento y avisos</button>
+                    <details class="monitor-system">
+                        <summary>Sistema y latencia IPC</summary>
                     <div class="vitals-metrics-list">
                         <div class="vital-row">
                             <span class="vital-name">Plataforma</span>
@@ -254,9 +263,45 @@
                             <span>Probar Ping IPC</span>
                         </button>
                     </div>
+                    </details>
                 </aside>
             </div>
         </div>
+
+        <dialog class="monitor-dialog" id="monitorDialog" aria-labelledby="monitorHeading">
+            <div class="monitor-head">
+                <div>
+                    <h2 id="monitorHeading">Rendimiento del servicio</h2>
+                    <p id="monitorSubtitle">Los datos se actualizan cada cinco segundos.</p>
+                </div>
+                <form method="dialog"><button class="btn btn-secondary btn-sm" autofocus>Cerrar</button></form>
+            </div>
+            <section>
+                <div id="monitorSummary" class="monitor-stats"></div>
+                <div class="monitor-history">
+                    <div><span id="monitorRange">CPU del servicio</span><span>Últimos 60 s</span></div>
+                    <svg id="monitorChart" role="img" aria-label="CPU del servicio y procesos secundarios" viewBox="0 0 600 60" preserveAspectRatio="none"></svg>
+                </div>
+                <p>CPU y RAM incluyen los procesos secundarios. La latencia de la API se mide en este equipo. Discord muestra el mayor ping de las conexiones activas.</p>
+            </section>
+            <div class="monitor-sections">
+                <section>
+                    <h3>Reproducción</h3>
+                    <p id="monitorTrack"></p>
+                    <dl id="monitorAudio"></dl>
+                    <p>El primer audio indica cuándo el reproductor local empezó a emitir. El pico y el nivel medio se miden en el primer bloque PCM antes de normalizar. La escucha en Discord requiere un receptor externo para verificarse.</p>
+                    <h3>Sesión actual</h3>
+                    <dl id="monitorEvents"></dl>
+                </section>
+                <section>
+                    <h3>Notificaciones de Windows</h3>
+                    <p id="monitorSupport"></p>
+                    <div id="monitorAlerts"></div>
+                    <p>El aviso de recursos se activa con tres muestras seguidas de CPU al 80 % o más, o memoria de al menos 1,5 GiB.</p>
+                    <p id="monitorFeedback" role="status"></p>
+                </section>
+            </div>
+        </dialog>
 
         <!-- First-Run Onboarding Wizard Modal -->
         <div class="modal-overlay glass-backdrop" id="onboardingModal" style="display: none;">
