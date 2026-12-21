@@ -33,7 +33,17 @@
 .monitor-stats > div { border: 1px solid var(--border); border-radius: 10px; padding: 7px 10px; }
 .monitor-stats span { display: block; color: var(--muted); font-size: 11px; }
 .monitor-stats strong { font: 600 14px/1.6 var(--font-mono); }
-.monitor-dialog .monitor-stats { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+#monitorSummary { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+#monitorOverview { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+#monitorOverview > div { background: var(--raised); }
+#monitorOverview strong { font-size: 18px; }
+#monitorScope { margin-top: 8px; }
+#monitorLocal { font-size: 12px; line-height: 1.4; color: var(--muted); }
+.monitor-head form { display: flex; flex-wrap: wrap; gap: 8px; }
+.monitor-stats span { font-size: 12px; }
+.monitor-stats strong { overflow-wrap: anywhere; }
+#monitorStatus[data-state="crashed"] { color: var(--status-danger); }
+#monitorStatus[data-state="starting"], #monitorStatus[data-state="stopping"] { color: var(--status-warning); }
 .monitor-dialog .monitor-history { margin: 13px 0 8px; }
 .monitor-history svg {
     display: block;
@@ -52,5 +62,16 @@
 .monitor-dialog dt { color: var(--muted); }
 .monitor-dialog dd { font: 500 12px var(--font-mono); margin: 0; text-align: right; }
 #monitorAlerts label { padding: 11px 0; cursor: pointer; border-bottom: 1px solid var(--border); }
-#monitorAlerts input { width: 18px; height: 18px; accent-color: var(--accent); }
-#monitorFeedback { color: var(--foreground); margin-top: 10px; }
+#monitorFeedback { color: var(--foreground); margin-top: 10px; font-size: 13px; }
+@media (max-height: 660px), (max-width: 900px) {
+    .sidebar-vitals-panel { gap: 8px; padding: 12px; }
+    #monitorLine { height: 30px; }
+    .monitor-stats > div { padding: 5px 8px; }
+}
+@media (max-width: 720px) {
+    .monitor-dialog { padding: 0 14px 14px; }
+    .monitor-head { align-items: start; flex-direction: column; padding: 10px 0; }
+    #monitorSummary { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    #monitorOverview { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .monitor-sections { grid-template-columns: 1fr; }
+}

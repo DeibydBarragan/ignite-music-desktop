@@ -5,10 +5,16 @@ const assert = require('node:assert/strict');
 
 module.exports = async (app, window) => {
     const fail = err => { console.error(err); app.exit(1); };
-    const timeout = setTimeout(() => fail('Tiempo de inicio agotado'), 15000);
+    const timeout = setTimeout(() => fail('Tiempo de inicio agotado'), 75000);
     try {
         const view = window.webContents;
         view.session.webRequest.onBeforeRequest({urls:['http://*/*','https://*/*']}, (_details, callback) => callback({cancel:true}));
+        // Simula un perfil configurado sin leer ni escribir credenciales.
+        const { ipcMain } = require('electron');
+        ipcMain.removeHandler('config:get');
+        ipcMain.handle('config:get', () => ({ isConfigured:true, playbackLeveling:true }));
+        ipcMain.removeHandler('service:get-status');
+        ipcMain.handle('service:get-status', () => ({ state:'running', playbackLeveling:true }));
         await window.loadFile(path.join(__dirname, '../src/renderer/index.html'));
         assert.equal(window.isVisible(), false);
         const result = await view.executeJavaScript(`(async () => {
@@ -38,6 +44,7 @@ module.exports = async (app, window) => {
             assert.ok(check, theme);
         }
         console.log('Diagnóstico verificado en ambos temas, IPC aislado y siete preferencias.');
+        await require('./smoke-layout')(window);
         clearTimeout(timeout);
         app.exit(0);
     } catch (error) { fail(error); }

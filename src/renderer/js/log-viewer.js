@@ -86,7 +86,7 @@ export function initLogViewer() {
         }
         if (renderedCount === 0) {
             const msg = entries.length === 0
-                ? 'Esperando logs del servicio... Pulsa "Iniciar Bot" para comenzar la transmisión.'
+                ? 'Los registros aparecerán aquí cuando el servicio envíe mensajes.'
                 : 'No se encontraron eventos para el filtro seleccionado.';
             logContainer.innerHTML = `<div class="log-empty-state"><span>${msg}</span></div>`;
         }
@@ -145,8 +145,10 @@ export function initLogViewer() {
     // Filter tabs
     document.querySelectorAll('.log-filter-btn').forEach((btn) => {
         btn.addEventListener('click', () => {
-            document.querySelectorAll('.log-filter-btn').forEach((b) => b.classList.remove('active'));
-            btn.classList.add('active');
+            document.querySelectorAll('.log-filter-btn').forEach((item) => {
+                item.classList.toggle('active', item === btn);
+                item.setAttribute('aria-pressed', String(item === btn));
+            });
             currentFilter = btn.getAttribute('data-filter') || 'all';
             reRenderAll();
         });

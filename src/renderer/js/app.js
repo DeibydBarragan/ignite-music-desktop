@@ -119,7 +119,10 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (archEl) archEl.textContent = info.arch;
         if (electronEl) electronEl.textContent = `v${info.electronVersion}`;
         if (nodeEl) nodeEl.textContent = `v${info.nodeVersion}`;
-        if (appVersionEl) appVersionEl.textContent = `v${info.version}`;
+        if (appVersionEl) {
+            appVersionEl.textContent = `v${info.version}`;
+            appVersionEl.setAttribute('aria-label', `Versión ${info.version}. Ver actualizaciones`);
+        }
     } catch (err) {
         console.warn('Could not fetch app info:', err);
     }
@@ -129,7 +132,6 @@ document.addEventListener('DOMContentLoaded', async () => {
     initServiceControls();
     initTunnelCard();
     initUpdateBanner();
-    initDiagnostics();
 
     // Dual-readiness toast coordinator: triggers once when both bot and Cloudflare tunnel are active
     let currentBotState = 'stopped';
@@ -203,6 +205,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         },
     });
 
+    initDiagnostics(settings.openModal);
     onboarding = initOnboardingModal({
         onManualSelected: () => {
             settings.openModal();

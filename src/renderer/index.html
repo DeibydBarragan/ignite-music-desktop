@@ -9,6 +9,7 @@
     <link rel="stylesheet" href="css/app.css">
     <link rel="stylesheet" href="css/launcher.css">
     <link rel="stylesheet" href="css/diagnostics.css">
+    <link rel="stylesheet" href="css/settings.css">
 </head>
 <body>
     <header class="app-header">
@@ -17,7 +18,7 @@
                 <svg class="brand-mark" aria-hidden="true" viewBox="0 0 24 24" fill="currentColor"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></svg>
                 <div class="brand-text">
                     <span class="brand-name">Ignite Music</span>
-                    <span class="brand-version" id="appVersion">…</span>
+                    <button class="brand-version" type="button" id="appVersion" title="Ver versiones y actualizaciones">…</button>
                 </div>
             </div>
 
@@ -124,7 +125,7 @@
                                     <h2 class="service-title">Ignite Music Service</h2>
                                     <span class="service-status-pill">
                                         <span>Estado:</span>
-                                        <strong id="botStatusLabel">Detenido</strong>
+                                        <strong id="botStatusLabel" role="status">Detenido</strong>
                                     </span>
                                 </div>
                                 <div class="service-meta">
@@ -160,7 +161,7 @@
                                     <strong>Cloudflare Quick Tunnel</strong>
                                     <span class="status-indicator status-offline" id="tunnelDot"></span>
                                 </div>
-                                <div class="tunnel-meta">Estado: <span id="tunnelStatusLabel" style="color: var(--muted);">Inactivo</span></div>
+                                <div class="tunnel-meta">Estado: <span id="tunnelStatusLabel" role="status" style="color: var(--muted);">Inactivo</span></div>
                             </div>
                         </div>
                         <div class="tunnel-link-box">
@@ -184,10 +185,10 @@
                             <span>Registros del servicio</span>
                         </div>
                         <div class="terminal-actions">
-                            <div class="log-filter-group">
-                                <button class="log-filter-btn active" data-filter="all">Todos</button>
-                                <button class="log-filter-btn" data-filter="stdout">Info</button>
-                                <button class="log-filter-btn" data-filter="stderr">Errores</button>
+                            <div class="log-filter-group" role="group" aria-label="Filtrar registros">
+                                <button class="log-filter-btn active" data-filter="all" aria-pressed="true">Todos</button>
+                                <button class="log-filter-btn" data-filter="stdout" aria-pressed="false">Info</button>
+                                <button class="log-filter-btn" data-filter="stderr" aria-pressed="false">Errores</button>
                             </div>
                             <button class="btn btn-outline btn-sm" id="btnCopyLogs">
                                 <span id="copyLogsIconSlot"></span>
@@ -200,8 +201,8 @@
                         </div>
                     </div>
                     <div class="terminal-body" style="position: relative;">
-                        <div id="logContainer" class="log-container custom-scrollbar"></div>
-                        <div id="logScrollNotice" class="log-scroll-notice" style="display: none;">⬇ Auto-scroll pausado. Clic para reanudar.</div>
+                        <div id="logContainer" class="log-container custom-scrollbar" tabindex="0" role="region" aria-label="Registros del servicio"></div>
+                        <button type="button" id="logScrollNotice" class="log-scroll-notice" style="display: none;">Reanudar desplazamiento</button>
                     </div>
                 </section>
 
@@ -209,18 +210,19 @@
                 <aside class="card glass-panel sidebar-vitals-panel">
                     <div class="sidebar-vitals-header">
                         <div class="sidebar-vitals-title">
-                            <span class="vitals-icon-slot">⚡</span>
+                            <span class="vitals-icon-slot" aria-hidden="true"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M1 12h6l3-9 4 18 3-9h6"/></svg></span>
                             <span>Diagnóstico</span>
                         </div>
                         <span class="badge-pill-status" id="monitorStatus">Sin conexión</span>
                     </div>
 
                     <div id="monitorStats" class="monitor-stats"></div>
+                    <p id="monitorLocal">Recepción en Discord sin verificar</p>
                     <div class="monitor-history">
                         <div><span>CPU</span><span>Últimos 60 s</span></div>
                         <svg id="monitorLine" role="img" aria-label="Uso de CPU durante el último minuto" viewBox="0 0 280 52" preserveAspectRatio="none"></svg>
                     </div>
-                    <button type="button" class="btn btn-secondary btn-sm btn-block" id="openMonitor">Rendimiento y avisos</button>
+                    <button type="button" class="btn btn-secondary btn-sm btn-block" id="openMonitor">Ver diagnóstico</button>
                     <details class="monitor-system">
                         <summary>Sistema y latencia IPC</summary>
                     <div class="vitals-metrics-list">
@@ -237,15 +239,15 @@
                             <span class="vital-val font-mono" id="electronValue">--</span>
                         </div>
                         <div class="vital-row">
-                            <span class="vital-name">Node Runtime</span>
+                            <span class="vital-name">Node.js</span>
                             <span class="vital-val font-mono" id="nodeValue">--</span>
                         </div>
                         <div class="vital-row">
-                            <span class="vital-name">Context Isolation</span>
+                            <span class="vital-name">Aislamiento de contexto</span>
                             <span class="badge-pill-status pill-status-online">Habilitado</span>
                         </div>
                         <div class="vital-row">
-                            <span class="vital-name">Sandbox Mode</span>
+                            <span class="vital-name">Entorno aislado</span>
                             <span class="badge-pill-status pill-status-online">Activo</span>
                         </div>
                     </div>
@@ -260,7 +262,7 @@
                         </div>
                         <button class="btn btn-secondary btn-sm btn-block" id="btnPing">
                             <span id="pingIconSlot"></span>
-                            <span>Probar Ping IPC</span>
+                            <span>Probar conexión interna</span>
                         </button>
                     </div>
                     </details>
@@ -274,9 +276,15 @@
                     <h2 id="monitorHeading">Rendimiento del servicio</h2>
                     <p id="monitorSubtitle">Los datos se actualizan cada cinco segundos.</p>
                 </div>
-                <form method="dialog"><button class="btn btn-secondary btn-sm" autofocus>Cerrar</button></form>
+                <form method="dialog">
+                    <button type="button" class="btn btn-outline btn-sm" id="monitorPreferences">Notificaciones</button>
+                    <button class="btn btn-secondary btn-sm" autofocus>Cerrar</button>
+                </form>
             </div>
             <section>
+                <div id="monitorOverview" class="monitor-stats"></div>
+                <p id="monitorScope">El primer audio se mide en este equipo. La recepción en Discord no está verificada.</p>
+                <h3>Detalle técnico</h3>
                 <div id="monitorSummary" class="monitor-stats"></div>
                 <div class="monitor-history">
                     <div><span id="monitorRange">CPU del servicio</span><span>Últimos 60 s</span></div>
@@ -289,16 +297,11 @@
                     <h3>Reproducción</h3>
                     <p id="monitorTrack"></p>
                     <dl id="monitorAudio"></dl>
-                    <p>El primer audio indica cuándo el reproductor local empezó a emitir. El pico y el nivel medio se miden en el primer bloque PCM antes de normalizar. La escucha en Discord requiere un receptor externo para verificarse.</p>
-                    <h3>Sesión actual</h3>
-                    <dl id="monitorEvents"></dl>
+                    <p>El pico y el nivel medio se miden antes de normalizar, en el primer bloque de audio.</p>
                 </section>
                 <section>
-                    <h3>Notificaciones de Windows</h3>
-                    <p id="monitorSupport"></p>
-                    <div id="monitorAlerts"></div>
-                    <p>El aviso de recursos se activa con tres muestras seguidas de CPU al 80 % o más, o memoria de al menos 1,5 GiB.</p>
-                    <p id="monitorFeedback" role="status"></p>
+                    <h3>Incidencias de la sesión</h3>
+                    <dl id="monitorEvents"></dl>
                 </section>
             </div>
         </dialog>
@@ -423,233 +426,248 @@
         </div>
 
         <!-- Settings & Maintenance Modal (GlassModal standard) -->
-        <div class="modal-overlay glass-backdrop" id="settingsModal" style="display: none;">
+        <div class="modal-overlay glass-backdrop" id="settingsModal" role="dialog" aria-modal="true" aria-labelledby="settingsTitle" style="display: none;">
             <div class="modal-card glass-modal-panel">
                 <div class="modal-header">
                     <div class="modal-header-left">
                         <div class="modal-icon-badge" id="settingsModalHeaderIconSlot"></div>
                         <div>
-                            <h3 class="modal-title">Configuración del Sistema</h3>
-                            <p class="modal-subtitle">Audio, credenciales y mantenimiento.</p>
+                            <h3 class="modal-title" id="settingsTitle">Configuración</h3>
                         </div>
                     </div>
                     <div class="modal-header-actions">
                         <button type="button" class="btn-import-config" id="btnImportConfig" title="Importar configuración desde archivo .env o .json">
                             <span id="importConfigIconSlot"></span>
-                            <span>Importar Config</span>
+                            <span>Importar</span>
                         </button>
-                        <button class="modal-close" id="btnCloseSettings" title="Cerrar">
+                        <button class="modal-close" id="btnCloseSettings" aria-label="Cerrar configuración" title="Cerrar">
                             <span id="closeSettingsIconSlot"></span>
                         </button>
                     </div>
                 </div>
+                <div role="tablist" aria-label="Secciones de configuración" class="settings-tabs">
+                    <button type="button" role="tab" id="tab-playback" aria-controls="panel-playback">Reproducción</button>
+                    <button type="button" role="tab" id="tab-connections" aria-controls="panel-connections">Conexiones</button>
+                    <button type="button" role="tab" id="tab-notifications" aria-controls="panel-notifications">Notificaciones</button>
+                    <button type="button" role="tab" id="tab-updates" aria-controls="panel-updates">Actualizaciones</button>
+                </div>
                 <div class="modal-body custom-scrollbar">
-                    <div id="settingsAlert" class="alert-box" style="display: none;"></div>
+                    <div id="settingsAlert" class="alert-box" role="status" style="display: none;"></div>
                     <form id="settingsForm">
-                        <div class="switch-setting-row playback-setting">
-                            <div class="switch-setting-info">
-                                <label class="switch-setting-title" for="checkboxPlaybackLeveling">Normalización de volumen</label>
-                                <p class="switch-setting-desc" id="playbackLevelingDescription">Equilibra el volumen entre canciones y respeta tu ajuste manual.</p>
-                                <p id="playbackLevelingStatus" class="switch-setting-desc" role="status" aria-live="polite"></p>
-                            </div>
-                            <label class="glass-switch">
-                                <input type="checkbox" role="switch" id="checkboxPlaybackLeveling" checked
-                                    aria-describedby="playbackLevelingDescription playbackLevelingStatus">
-                                <span class="switch-slider"></span>
-                            </label>
-                        </div>
-                        <div class="form-group">
-                            <div class="form-label-row" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
-                                <label for="inputToken" class="form-label" style="margin-bottom: 0;">Discord Bot Token <span class="required">*</span></label>
-                                <span id="statusBadgeToken" class="badge-pill-status pill-status-offline">Sin configurar</span>
-                            </div>
-                            <input type="password" id="inputToken" class="form-control glass-input" placeholder="MTAy... Ingresa nuevo token para configurar o cambiar" autocomplete="off">
-                        </div>
-                        <div class="form-row">
-                            <div class="form-group">
-                                <label for="inputClientId" class="form-label">Client ID <span class="required">*</span></label>
-                                <input type="text" id="inputClientId" class="form-control glass-input" placeholder="1234567890" autocomplete="off">
-                            </div>
-                            <div class="form-group">
-                                <label for="inputGuildId" class="form-label">Guild ID <span class="required">*</span></label>
-                                <input type="text" id="inputGuildId" class="form-control glass-input" placeholder="9876543210" autocomplete="off">
-                            </div>
-                        </div>
-                        <div class="form-group">
-                            <div class="form-label-row" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
-                                <label for="inputClientSecret" class="form-label" style="margin-bottom: 0;">Client Secret <span class="required">*</span></label>
-                                <span id="statusBadgeClientSecret" class="badge-pill-status pill-status-offline">Sin configurar</span>
-                            </div>
-                            <input type="password" id="inputClientSecret" class="form-control glass-input" placeholder="••••••••" autocomplete="off">
-                            <small style="color: var(--muted); font-size: 0.75rem; display: block; margin-top: 5px;">Agrega en Discord Portal &gt; OAuth2 &gt; Redirects: <code style="color: var(--accent); user-select: all; font-family: var(--font-mono);">http://127.0.0.1:53134/callback</code></small>
-                        </div>
-                        <div class="form-group">
-                            <div class="form-label-row" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
-                                <label for="inputApiSecret" class="form-label" style="margin-bottom: 0;">API Secret (Mínimo 32 caracteres) <span class="required">*</span></label>
-                                <span id="statusBadgeApiSecret" class="badge-pill-status pill-status-offline">Sin configurar</span>
-                            </div>
-                            <div class="input-with-action">
-                                <input type="password" id="inputApiSecret" class="form-control glass-input" placeholder="64-hex secret..." autocomplete="off">
-                                <button type="button" class="btn btn-secondary" id="btnGenSecret">
-                                    <span id="genSecretIconSlot"></span>
-                                    <span>Generar</span>
-                                </button>
-                            </div>
-                        </div>
-                        <div class="form-group" style="max-width: 180px;">
-                            <label for="inputPort" class="form-label">Puerto API REST</label>
-                            <input type="number" id="inputPort" class="form-control glass-input" value="3001" min="1024" max="65535">
-                        </div>
-
-                        <!-- YouTube & Anti-Bot Protection -->
-                        <div class="form-section-divider" style="margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--border);">
-                            <h4 style="font-size: 0.9rem; font-weight: 700; margin-bottom: 4px; color: var(--foreground); display: flex; align-items: center; gap: 6px;">
-                                <span>🍪 YouTube & Bypass Anti-Bot</span>
-                            </h4>
-                            <p style="font-size: 0.75rem; color: var(--muted); margin-bottom: 12px;">
-                                Resuelve el bloqueo de YouTube (<em>"Sign in to confirm you're not a bot"</em>) vinculando cookies.
-                            </p>
-                            <div class="form-group">
-                                <label for="inputCookiesFile" class="form-label">Archivo de Cookies (cookies.txt)</label>
-                                <div class="input-with-action">
-                                    <input type="text" id="inputCookiesFile" class="form-control glass-input" placeholder="Ningún archivo seleccionado" readonly>
-                                    <button type="button" class="btn btn-secondary" id="btnSelectCookiesFile">Examinar</button>
-                                    <button type="button" class="btn btn-outline" id="btnClearCookiesFile" title="Quitar archivo">✕</button>
-                                </div>
-                                <small style="color: var(--muted); font-size: 0.72rem; display: block; margin-top: 4px;">
-                                    Exporta cookies desde YouTube con la extensión <strong>"Get cookies.txt LOCALLY"</strong> en Chrome/Edge.
-                                </small>
-                            </div>
-                            <div class="form-group" style="margin-top: 10px;">
-                                <label for="selectCookiesFromBrowser" class="form-label">O leer desde navegador local</label>
-                                <select id="selectCookiesFromBrowser" class="form-control glass-input">
-                                    <option value="">Desactivado (usar archivo cookies.txt)</option>
-                                    <option value="chrome">Google Chrome</option>
-                                    <option value="edge">Microsoft Edge</option>
-                                    <option value="firefox">Mozilla Firefox</option>
-                                    <option value="brave">Brave Browser</option>
-                                </select>
-                            </div>
-                        </div>
-
-                        <!-- Dashboard Web & Supabase -->
-                        <div class="form-section-divider" style="margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--border);">
-                            <h4 style="font-size: 0.9rem; font-weight: 700; margin-bottom: 4px; color: var(--foreground); display: flex; align-items: center; gap: 6px;">
-                                <span>🌐 Sincronización Dashboard Web (Supabase)</span>
-                            </h4>
-                            <p style="font-size: 0.75rem; color: var(--muted); margin-bottom: 12px;">
-                                Permite que el Dashboard Web detecte el bot como <strong>"Online"</strong> y controle la música de forma remota.
-                            </p>
-                            <div class="form-group">
-                                <label for="inputSupabaseUrl" class="form-label">Supabase Project URL</label>
-                                <input type="text" id="inputSupabaseUrl" class="form-control glass-input" placeholder="https://xxxxxxxx.supabase.co" autocomplete="off">
-                            </div>
-                            <div class="form-group">
-                                <div class="form-label-row" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
-                                    <label for="inputSupabaseKey" class="form-label" style="margin-bottom: 0;">Supabase Anon / Service Key</label>
-                                    <span id="statusBadgeSupabaseKey" class="badge-pill-status pill-status-offline">Sin configurar</span>
-                                </div>
-                                <input type="password" id="inputSupabaseKey" class="form-control glass-input" placeholder="eyJhbGciOi... (Opcional)" autocomplete="off">
-                            </div>
-                        </div>
-
-                        <!-- Voice Commands & Groq Whisper AI -->
-                        <div class="form-section-divider" style="margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--border);">
-                            <h4 style="font-size: 0.9rem; font-weight: 700; margin-bottom: 4px; color: var(--foreground); display: flex; align-items: center; gap: 6px;">
-                                <span>🎙️ Comandos de Voz con IA (Groq Whisper)</span>
-                            </h4>
-                            <p style="font-size: 0.75rem; color: var(--muted); margin-bottom: 12px;">
-                                Permite a los miembros del canal controlar el bot hablándole directamente con reconocimiento de voz de ultra baja latencia.
-                            </p>
-                            <div class="switch-setting-row" style="margin-top: 8px;">
+                        <section id="panel-playback" role="tabpanel" aria-labelledby="tab-playback" hidden>
+                            <h4>Reproducción y aplicación</h4>
+                            <div class="switch-setting-row playback-setting">
                                 <div class="switch-setting-info">
-                                    <strong class="switch-setting-title">Habilitar Comandos de Voz</strong>
-                                    <p class="switch-setting-desc">Activa el receptor de voz en Discord y la transcripción con Whisper en la nube.</p>
+                                    <label class="switch-setting-title" for="checkboxPlaybackLeveling">Normalización de volumen</label>
+                                    <p class="switch-setting-desc" id="playbackLevelingDescription">Equilibra el volumen entre canciones y respeta tu ajuste manual.</p>
+                                    <p id="playbackLevelingStatus" class="switch-setting-desc" role="status" aria-live="polite"></p>
                                 </div>
-                                <label class="glass-switch" title="Activar/Desactivar comandos de voz">
-                                    <input type="checkbox" id="checkboxVoiceEnabled">
+                                <label class="glass-switch">
+                                    <input type="checkbox" role="switch" id="checkboxPlaybackLeveling" checked
+                                        aria-describedby="playbackLevelingDescription playbackLevelingStatus">
+                                    <span class="switch-slider"></span>
+                                </label>
+                            </div>
+                            <div class="switch-setting-row">
+                                <div class="switch-setting-info">
+                                    <label class="switch-setting-title" for="checkboxMinimizeToTray">Minimizar a la bandeja</label>
+                                    <p class="switch-setting-desc" id="checkboxMinimizeToTrayHint">Al cerrar la ventana, Ignite seguirá funcionando en segundo plano.</p>
+                                </div>
+                                <label class="glass-switch">
+                                    <input type="checkbox" role="switch" id="checkboxMinimizeToTray" aria-describedby="checkboxMinimizeToTrayHint">
+                                    <span class="switch-slider"></span>
+                                </label>
+                            </div>
+                            <div class="switch-setting-row">
+                                <div class="switch-setting-info">
+                                    <label class="switch-setting-title" for="checkboxVoiceEnabled">Comandos de voz</label>
+                                    <p class="switch-setting-desc" id="checkboxVoiceEnabledHint">Transcribe las órdenes de Discord con Whisper en la nube de Groq.</p>
+                                </div>
+                                <label class="glass-switch">
+                                    <input type="checkbox" role="switch" id="checkboxVoiceEnabled" aria-describedby="checkboxVoiceEnabledHint">
                                     <span class="switch-slider"></span>
                                 </label>
                             </div>
                             <div class="form-group" id="groupGroqApiKey" style="margin-top: 12px;">
                                 <div class="form-label-row" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
-                                    <label for="inputGroqApiKey" class="form-label" style="margin-bottom: 0;">Groq API Key <span class="required" id="groqKeyRequiredMark" style="display: none;">*</span></label>
+                                    <label for="inputGroqApiKey" class="form-label" style="margin-bottom: 0;">Clave de Groq <span class="required" id="groqKeyRequiredMark" style="display: none;">*</span></label>
                                     <span id="statusBadgeGroqApiKey" class="badge-pill-status pill-status-offline">Sin configurar</span>
                                 </div>
                                 <input type="password" id="inputGroqApiKey" class="form-control glass-input" placeholder="gsk_... Clave de API de Groq" autocomplete="off">
                                 <small style="color: var(--muted); font-size: 0.75rem; display: block; margin-top: 5px;">
-                                    Obtén tu API Key gratuita en <span style="color: var(--accent); font-family: var(--font-mono);">console.groq.com/keys</span>
+                                    Obtén tu clave en <span style="color: var(--accent); font-family: var(--font-mono);">console.groq.com/keys</span>
                                 </small>
                             </div>
-                        </div>
-
-                        <!-- System Tray Window Behavior -->
-                        <div class="form-section-divider" style="margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--border);">
-                            <h4 style="font-size: 0.9rem; font-weight: 700; margin-bottom: 4px; color: var(--foreground); display: flex; align-items: center; gap: 6px;">
-                                <span>⚙️ Comportamiento del Sistema</span>
-                            </h4>
-                            <p style="font-size: 0.75rem; color: var(--muted); margin-bottom: 12px;">
-                                Configura la respuesta al hacer clic en el botón de cerrar la ventana.
-                            </p>
-                            <div class="switch-setting-row" style="margin-top: 8px;">
-                                <div class="switch-setting-info">
-                                    <strong class="switch-setting-title">Minimizar a la bandeja del sistema (System Tray)</strong>
-                                    <p class="switch-setting-desc">Al hacer clic en [X], la app seguirá ejecutándose y reproduciendo en segundo plano. Si se desmarca, al cerrar la ventana saldrá por completo.</p>
+                        </section>
+                        <section id="panel-connections" role="tabpanel" aria-labelledby="tab-connections" hidden>
+                            <h4>Bot de Discord</h4>
+                            <div class="form-group">
+                                <div class="form-label-row" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
+                                    <label for="inputToken" class="form-label" style="margin-bottom: 0;">Token del bot <span class="required">*</span></label>
+                                    <span id="statusBadgeToken" class="badge-pill-status pill-status-offline">Sin configurar</span>
                                 </div>
-                                <label class="glass-switch" title="Activar/Desactivar minimizado a la bandeja">
-                                    <input type="checkbox" id="checkboxMinimizeToTray">
-                                    <span class="switch-slider"></span>
+                                <input type="password" id="inputToken" class="form-control glass-input" placeholder="MTAy... Ingresa nuevo token para configurar o cambiar" autocomplete="off">
+                            </div>
+                            <div class="form-row">
+                                <div class="form-group">
+                                    <label for="inputClientId" class="form-label">ID de aplicación <span class="required">*</span></label>
+                                    <input type="text" id="inputClientId" class="form-control glass-input" placeholder="1234567890" autocomplete="off">
+                                </div>
+                                <div class="form-group">
+                                    <label for="inputGuildId" class="form-label">ID del servidor <span class="required">*</span></label>
+                                    <input type="text" id="inputGuildId" class="form-control glass-input" placeholder="9876543210" autocomplete="off">
+                                </div>
+                            </div>
+                            <div class="form-group">
+                                <div class="form-label-row" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
+                                    <label for="inputClientSecret" class="form-label" style="margin-bottom: 0;">Secreto del cliente <span class="required">*</span></label>
+                                    <span id="statusBadgeClientSecret" class="badge-pill-status pill-status-offline">Sin configurar</span>
+                                </div>
+                                <input type="password" id="inputClientSecret" class="form-control glass-input" placeholder="••••••••" autocomplete="off">
+                                <small style="color: var(--muted); font-size: 0.75rem; display: block; margin-top: 5px;">Agrega en Discord Portal &gt; OAuth2 &gt; Redirects: <code style="color: var(--accent); user-select: all; font-family: var(--font-mono);">http://127.0.0.1:53134/callback</code></small>
+                            </div>
+                            <div class="form-group">
+                                <div class="form-label-row" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
+                                    <label for="inputApiSecret" class="form-label" style="margin-bottom: 0;">Secreto de la API (mínimo 32 caracteres) <span class="required">*</span></label>
+                                    <span id="statusBadgeApiSecret" class="badge-pill-status pill-status-offline">Sin configurar</span>
+                                </div>
+                                <div class="input-with-action">
+                                    <input type="password" id="inputApiSecret" class="form-control glass-input" placeholder="Clave de la API" autocomplete="off">
+                                    <button type="button" class="btn btn-secondary" id="btnGenSecret">
+                                        <span id="genSecretIconSlot"></span>
+                                        <span>Generar</span>
+                                    </button>
+                                </div>
+                            </div>
+                            <div class="form-group" style="max-width: 180px;">
+                                <label for="inputPort" class="form-label">Puerto API REST</label>
+                                <input type="number" id="inputPort" class="form-control glass-input" value="3001" min="1024" max="65535">
+                            </div>
+
+                            <div class="form-section-divider">
+                                <h4>YouTube</h4>
+                                <p class="switch-setting-desc">El archivo de cookies se vincula o se quita al instante, por separado.</p>
+                                <div class="form-group">
+                                    <label for="inputCookiesFile" class="form-label">Archivo de Cookies (cookies.txt)</label>
+                                    <div class="input-with-action">
+                                        <input type="text" id="inputCookiesFile" class="form-control glass-input" placeholder="Ningún archivo seleccionado" readonly>
+                                        <button type="button" class="btn btn-secondary" id="btnSelectCookiesFile">Examinar</button>
+                                        <button type="button" class="btn btn-outline" id="btnClearCookiesFile" title="Quitar archivo">✕</button>
+                                    </div>
+                                    <small style="color: var(--muted); font-size: 0.72rem; display: block; margin-top: 4px;">
+                                        Exporta cookies desde YouTube con la extensión <strong>"Get cookies.txt LOCALLY"</strong> en Chrome/Edge.
+                                    </small>
+                                </div>
+                                <div class="form-group" style="margin-top: 10px;">
+                                    <label for="selectCookiesFromBrowser" class="form-label">O leer desde navegador local</label>
+                                    <select id="selectCookiesFromBrowser" class="form-control glass-input">
+                                        <option value="">Desactivado (usar archivo cookies.txt)</option>
+                                        <option value="chrome">Google Chrome</option>
+                                        <option value="edge">Microsoft Edge</option>
+                                        <option value="firefox">Mozilla Firefox</option>
+                                        <option value="brave">Brave Browser</option>
+                                    </select>
+                                </div>
+                            </div>
+                            <div class="form-section-divider">
+                                <h4>Panel web · Supabase</h4>
+                                <p class="switch-setting-desc">Sincroniza la dirección del bot para controlarlo desde la web.</p>
+                                <div class="form-group">
+                                    <label for="inputSupabaseUrl" class="form-label">URL de Supabase</label>
+                                    <input type="text" id="inputSupabaseUrl" class="form-control glass-input" placeholder="https://xxxxxxxx.supabase.co" autocomplete="off">
+                                </div>
+                                <div class="form-group">
+                                    <div class="form-label-row" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
+                                        <label for="inputSupabaseKey" class="form-label" style="margin-bottom: 0;">Clave anónima o de servicio</label>
+                                        <span id="statusBadgeSupabaseKey" class="badge-pill-status pill-status-offline">Sin configurar</span>
+                                    </div>
+                                    <input type="password" id="inputSupabaseKey" class="form-control glass-input" placeholder="eyJhbGciOi... (Opcional)" autocomplete="off">
+                                </div>
+                            </div>
+                        </section>
+                    </form>
+                    <section id="panel-notifications" role="tabpanel" aria-labelledby="tab-notifications" hidden>
+                        <h4>Notificaciones del equipo</h4>
+                        <p class="switch-setting-desc" id="monitorSupport"></p>
+                        <div id="monitorAlerts"></div>
+                        <p class="switch-setting-desc">El aviso de recursos se activa tras tres muestras seguidas con al menos un 80 % de CPU o 1,5 GiB de memoria.</p>
+                        <p id="monitorFeedback" role="status"></p>
+                    </section>
+                    <section id="panel-updates" role="tabpanel" aria-labelledby="tab-updates" hidden>
+                        <section class="ota" aria-labelledby="otaHeading">
+                            <div class="ota-row">
+                                <h4 id="otaHeading">Actualizaciones</h4>
+                                <label>Canal
+                                    <select id="otaChannel">
+                                        <option value="stable">Estable</option>
+                                        <option value="beta">Beta</option>
+                                    </select>
                                 </label>
                             </div>
-                        </div>
-                    </form>
-
-                    <section class="ota" aria-labelledby="otaHeading">
-                        <div class="ota-row">
-                            <h4 id="otaHeading">Actualizaciones</h4>
-                            <label>Canal
-                                <select id="otaChannel">
-                                    <option value="stable">Estable</option>
-                                    <option value="beta">Beta</option>
-                                </select>
+                            <div class="ota-versions">
+                                <div class="ota-row">
+                                    <div class="version-info">
+                                        <strong>Desktop</strong>
+                                        <span>Instalada · <b id="desktopVersion"></b></span>
+                                        <small id="desktopOffer" hidden></small>
+                                        <progress id="desktopProgress" aria-label="Descarga de Desktop" max="100" hidden></progress>
+                                    </div>
+                                    <button class="btn btn-primary btn-sm" id="desktopAction" type="button" hidden></button>
+                                </div>
+                                <div class="ota-row">
+                                    <div class="version-info">
+                                        <strong>Servicio</strong>
+                                        <span>Instalada · <b id="serviceVersion"></b></span>
+                                        <small id="otaBundled"></small>
+                                        <small id="serviceOffer" hidden></small>
+                                        <progress id="serviceProgress" aria-label="Descarga de Servicio" max="100" hidden></progress>
+                                    </div>
+                                    <button class="btn btn-primary btn-sm" id="serviceAction" type="button" hidden></button>
+                                </div>
+                            </div>
+                            <label class="ota-setting">Buscar al abrir y cada 4 horas
+                                <span class="glass-switch">
+                                    <input type="checkbox" role="switch" id="otaAutomatic">
+                                    <span class="switch-slider"></span>
+                                </span>
                             </label>
-                        </div>
-                        <div class="ota-versions">
+                            <label class="ota-setting">Descargar en segundo plano
+                                <span class="glass-switch">
+                                    <input type="checkbox" role="switch" id="otaDownload">
+                                    <span class="switch-slider"></span>
+                                </span>
+                            </label>
+                            <label class="ota-setting">Instalar el servicio automáticamente cuando esté detenido
+                                <span class="glass-switch">
+                                    <input type="checkbox" role="switch" id="otaInstall">
+                                    <span class="switch-slider"></span>
+                                </span>
+                            </label>
+                            <small>Desktop siempre pide permiso para reiniciar.</small>
                             <div class="ota-row">
-                                <span>Desktop <b id="desktopVersion"></b></span>
-                                <button class="btn btn-primary btn-sm" id="desktopAction" type="button" hidden></button>
+                                <button type="button" class="btn btn-outline btn-sm" id="btnCheckUpdates">Buscar actualizaciones</button>
+                                <button type="button" class="btn btn-outline btn-sm" id="otaRollback" hidden>Restaurar servicio anterior</button>
                             </div>
-                            <div class="ota-row">
-                                <span>Servicio <b id="serviceVersion"></b><small id="otaBundled"></small></span>
-                                <button class="btn btn-primary btn-sm" id="serviceAction" type="button" hidden></button>
+                            <small id="otaLast"></small>
+                            <output id="otaStatus" aria-live="polite"></output>
+                            <details><summary>Historial de actualizaciones</summary><div id="otaHistory"></div></details>
+                        </section>
+                        <!-- Maintenance Section -->
+                        <div class="maintenance-box" style="margin-top: 20px; padding-top: 18px; border-top: 1px solid var(--border);">
+                            <h4 style="font-size: 0.95rem; font-weight: 700; margin-bottom: 6px; color: var(--foreground);">Extractor de audio</h4>
+                            <p style="font-size: 0.8rem; color: var(--muted); margin-bottom: 12px;">Actualiza los extractores yt-dlp para resolver problemas de reproducción sin actualizar toda la app.</p>
+                            <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
+                                <button type="button" class="btn btn-secondary btn-sm" id="btnUpdateExtractors">
+                                    <span id="updateExtractorsIconSlot"></span>
+                                    <span>Actualizar yt-dlp</span>
+                                </button>
+                                <span id="maintenanceStatusLabel" style="font-size: 0.8rem; color: var(--muted);"></span>
                             </div>
                         </div>
-                        <label><input type="checkbox" id="otaAutomatic"> Buscar al abrir y cada 4 horas</label>
-                        <label><input type="checkbox" id="otaDownload"> Descargar en segundo plano</label>
-                        <label><input type="checkbox" id="otaInstall"> Instalar el servicio automáticamente cuando esté detenido</label>
-                        <small>Estas preferencias se guardan al instante. Desktop siempre pide permiso para reiniciar.</small>
-                        <div class="ota-row">
-                            <button type="button" class="btn btn-outline btn-sm" id="btnCheckUpdates">Buscar actualizaciones</button>
-                            <button type="button" class="btn btn-outline btn-sm" id="otaRollback" hidden>Restaurar servicio anterior</button>
-                        </div>
-                        <small id="otaLast"></small>
-                        <output id="otaStatus" aria-live="polite"></output>
-                        <details><summary>Historial de actualizaciones</summary><div id="otaHistory"></div></details>
                     </section>
-                    <!-- Maintenance Section -->
-                    <div class="maintenance-box" style="margin-top: 20px; padding-top: 18px; border-top: 1px solid var(--border);">
-                        <h4 style="font-size: 0.95rem; font-weight: 700; margin-bottom: 6px; color: var(--foreground);">Extractor de audio</h4>
-                        <p style="font-size: 0.8rem; color: var(--muted); margin-bottom: 12px;">Actualiza los extractores yt-dlp para resolver problemas de reproducción sin actualizar toda la app.</p>
-                        <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
-                            <button type="button" class="btn btn-secondary btn-sm" id="btnUpdateExtractors">
-                                <span id="updateExtractorsIconSlot"></span>
-                                <span>Actualizar yt-dlp</span>
-                            </button>
-                            <span id="maintenanceStatusLabel" style="font-size: 0.8rem; color: var(--muted);"></span>
-                        </div>
-                    </div>
                 </div>
                 <div class="modal-footer">
+                    <span id="settingsHint"></span>
                     <button class="btn btn-outline" id="btnCancelSettings">Cancelar</button>
                     <button class="btn btn-primary" id="btnSaveSettings">
                         <span id="saveSettingsIconSlot"></span>

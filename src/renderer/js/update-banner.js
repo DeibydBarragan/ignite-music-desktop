@@ -9,9 +9,11 @@ export function initUpdateBanner() {
     const maintenanceStatusLabel = el('maintenanceStatusLabel');
     let dismissed = '';
     let current = '';
+    let versions = {};
     let key = '';
 
     function render(state) {
+        versions = state.offers;
         const { settings, offers, busy, message, errors, history, lastCheck, pending } = state;
         for (const [field, id] of Object.entries(fields)) el(id).checked = settings[field];
         el('otaChannel').value = settings.channel;
@@ -26,7 +28,12 @@ export function initUpdateBanner() {
         for (const control of document.querySelectorAll('.ota button, .ota input, .ota select')) control.disabled = !!busy;
         for (const kind of Object.keys(labels)) {
             const offer = offers[kind];
-            el(kind + 'Version').textContent = (state[kind] || '—') + (offer ? ' → ' + offer.version : '');
+            el(kind + 'Version').textContent = state[kind] || '—';
+        const detail = el(kind + 'Offer');
+        detail.hidden = !offer;
+        detail.textContent = offer ? (offer.ready ? 'Lista para instalar' : 'Disponible') + ' · ' + offer.version : '';
+        const progress = el(kind + 'Progress');
+        if (!busy || offer?.ready) progress.hidden = true;
             const btn = el(kind + 'Action');
             btn.hidden = !offer;
             btn.textContent = !offer?.ready ? 'Descargar' : kind === 'desktop' ? 'Reiniciar y actualizar' : 'Instalar servicio';
@@ -68,7 +75,14 @@ export function initUpdateBanner() {
     }
     api.onUpdaterStatus(render);
     api.onUpdateProgress(({ kind, percent }) => {
-        const text = 'Descargando ' + labels[kind] + ' · ' + percent + ' %';
+        if (!Object.hasOwn(labels, kind)) return;
+        const progress = el(kind + 'Progress');
+        progress.hidden = false;
+        const known = Number.isFinite(percent);
+        if (known) progress.value = percent;
+        else progress.removeAttribute('value');
+        const text = 'Descargando ' + labels[kind] + (known ? ' · ' + Math.round(progress.value) + ' %' : '…');
+        if (versions[kind]) el(kind + 'Offer').textContent = versions[kind].version + ' · ' + text;
         el('otaStatus').textContent = text;
         el('updateBannerSubtitle').textContent = text;
     });
@@ -80,7 +94,7 @@ export function initUpdateBanner() {
             btnUpdateExtractors.disabled = true;
             if (maintenanceStatusLabel) {
                 maintenanceStatusLabel.textContent = 'Descargando última versión de yt-dlp...';
-                maintenanceStatusLabel.style.color = '#60a5fa';
+                maintenanceStatusLabel.style.color = 'var(--foreground)';
             }
 
             try {
@@ -93,13 +107,13 @@ export function initUpdateBanner() {
                 } else {
                     if (maintenanceStatusLabel) {
                         maintenanceStatusLabel.textContent = `Fallo al actualizar: ${res.error || 'Desconocido'}`;
-                        maintenanceStatusLabel.style.color = '#ef4444';
+                        maintenanceStatusLabel.style.color = 'var(--status-danger)';
                     }
                 }
             } catch (err) {
                 if (maintenanceStatusLabel) {
                     maintenanceStatusLabel.textContent = `Error: ${err.message}`;
-                    maintenanceStatusLabel.style.color = '#ef4444';
+                    maintenanceStatusLabel.style.color = 'var(--status-danger)';
                 }
             } finally {
                 btnUpdateExtractors.disabled = false;

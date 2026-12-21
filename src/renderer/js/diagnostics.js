@@ -50,23 +50,32 @@ function render(snapshot) {
     const status = get('monitorStatus');
     status.textContent = states[state] || 'Sin datos';
     status.classList.toggle('pill-status-online', active);
+    status.classList.toggle('pill-status-offline', !active);
+    status.dataset.state = state;
     const summary = [
         ['CPU', value(sample?.cpu, ' %')], ['RAM', value(sample?.memory, ' MiB')],
         ['FFmpeg', value(sample?.ffmpeg)], ['yt-dlp', value(sample?.ytdlp)],
         ['API local', ms(sample?.api)], ['Discord', ms(sample?.discord)],
     ];
-    rows(get('monitorStats'), summary, true);
-    rows(get('monitorSummary'), summary, true);
+    const errors = Object.values(totals.errors).reduce((sum, n) => sum + n, 0);
+    const available = !!audio || totals.cuts > 0 || errors > 0;
+    const overview = [
+        summary[0], ['Primer audio local', ms(audio?.firstMs)],
+        ['Cortes', available ? value(totals.cuts) : '—'], ['Errores', available ? value(errors) : '—'],
+    ];
+    rows(get('monitorStats'), overview, true);
+    rows(get('monitorOverview'), overview, true);
+    rows(get('monitorSummary'), summary.slice(1), true);
     chart(get('monitorLine'), active ? history : []);
     chart(get('monitorChart'), active ? history : []);
     const values = history.map(row => row.cpu).filter(Number.isFinite);
     get('monitorRange').textContent = active && values.length
         ? 'CPU · máximo ' + value(Math.max(...values), ' %') : 'CPU · esperando muestras';
     get('monitorSubtitle').textContent = active ? 'Muestreo cada 5 s · las lecturas pendientes aparecen con un guion.'
-        : 'Servicio detenido · se conserva el último resumen hasta el próximo inicio.';
+        : status.textContent + ' · se muestra el último resumen disponible.';
     get('monitorTrack').textContent = audio
         ? 'Último inicio · ' + names[audio.source] + ' · ' + new Date(audio.at).toLocaleTimeString('es')
-        : 'Sin datos de reproducción. Se requiere un servicio compatible.';
+        : 'Sin datos de reproducción.';
     const level = audio?.leveling ?? leveling;
     const db = n => audio?.silent ? 'Silencio' : value(n, ' dBFS');
     rows(get('monitorAudio'), [
@@ -75,7 +84,6 @@ function render(snapshot) {
         ['Pico inicial', db(audio?.peak)], ['Nivel medio RMS', db(audio?.rms)],
         [audio ? 'Normalización aplicada' : 'Normalización configurada', level == null ? '—' : level ? 'Sí' : 'No'],
     ]);
-    const available = !!audio || totals.cuts > 0 || Object.keys(totals.errors).length > 0;
     rows(get('monitorEvents'), [
         ['Cortes detectados', available ? totals.cuts : '—'],
         ['Recuperaciones / intentos', available ? totals.recoveries + ' / ' + totals.attempts : '—'],
@@ -89,11 +97,21 @@ function render(snapshot) {
     }
 }
 
-export function initDiagnostics() {
+export function initDiagnostics(openSettings) {
     const api = window.igniteLauncher;
     if (!api?.getDiagnostics) return;
     const dialog = get('monitorDialog');
     get('openMonitor').addEventListener('click', () => dialog.showModal());
+    const preferences = get('monitorPreferences');
+    preferences.addEventListener('click', () => {
+        const scroll = dialog.scrollTop;
+        dialog.close();
+        openSettings('notifications', () => {
+            dialog.showModal();
+            dialog.scrollTop = scroll;
+            preferences.focus({ preventScroll:true });
+        });
+    });
     for (const [key, label] of Object.entries(categories)) {
         const row = document.createElement('label');
         const input = document.createElement('input');
@@ -110,7 +128,13 @@ export function initDiagnostics() {
                 get('monitorFeedback').textContent = 'No se pudo guardar el cambio.';
             } finally { input.disabled = false; }
         });
-        row.append(label, input);
+        input.setAttribute('role', 'switch');
+        const toggle = document.createElement('span');
+        toggle.className = 'glass-switch';
+        const slider = document.createElement('span');
+        slider.className = 'switch-slider';
+        toggle.append(input, slider);
+        row.append(label, toggle);
         get('monitorAlerts').append(row);
     }
     api.onDiagnostics(render);

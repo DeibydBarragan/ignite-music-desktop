@@ -1,5 +1,6 @@
 'use strict';
 
+import { initSettingsTabs } from './settings-tabs.js';
 import { Icons } from './icons.js';
 import { initPlaybackSetting } from './playback-setting.js';
 
@@ -50,27 +51,36 @@ export function initSettingsModal(optionsOrOnSaveSuccess) {
     const saveText = document.getElementById('saveSettingsText');
     let currentLoadedConfig = null;
 
-    function openModal() {
-        if (!settingsModal) return;
+    const tabs = initSettingsTabs(settingsModal, closeModal);
+    let original;
+    let returnFocus;
+    let saving = false;
+
+    function openModal(section, onReturn) {
         hideAlert();
+        original = { ...currentLoadedConfig };
+        const previous = document.activeElement;
+        returnFocus = onReturn || (() => previous?.focus());
         settingsModal.style.display = 'flex';
-        settingsModal.querySelector('.modal-body').scrollTop = 0;
+        tabs.open(!!original.isConfigured, section);
         void playback.open();
     }
 
     function closeModal() {
-        if (!settingsModal) return;
+        if (saving || settingsModal.style.display === 'none') return;
         settingsModal.style.display = 'none';
         hideAlert();
-        if (typeof onClose === 'function') {
-            onClose();
-        }
+        // El archivo de cookies se vincula al instante, incluso si se cancela el formulario.
+        populateFields({ ...original, cookiesFile: currentLoadedConfig?.cookiesFile });
+        returnFocus?.();
+        if (typeof onClose === 'function') onClose();
     }
 
-    function showAlert(type, messageHtml) {
+    function showAlert(type, message) {
         if (!settingsAlert) return;
         settingsAlert.className = `alert-box alert-${type}`;
-        settingsAlert.innerHTML = messageHtml;
+        settingsAlert.textContent = message;
+        settingsModal.querySelector('.modal-body').scrollTop = 0;
         settingsAlert.style.display = 'block';
     }
 
@@ -80,7 +90,8 @@ export function initSettingsModal(optionsOrOnSaveSuccess) {
         settingsAlert.innerHTML = '';
     }
 
-    if (btnOpenSettings) btnOpenSettings.addEventListener('click', openModal);
+    document.getElementById('appVersion').addEventListener('click', () => openModal('updates'));
+    if (btnOpenSettings) btnOpenSettings.addEventListener('click', () => openModal());
     if (btnCloseSettings) btnCloseSettings.addEventListener('click', closeModal);
     if (btnCancelSettings) btnCancelSettings.addEventListener('click', closeModal);
 
@@ -126,7 +137,8 @@ export function initSettingsModal(optionsOrOnSaveSuccess) {
                 const res = await window.igniteLauncher.selectCookiesFile();
                 if (!res || res.canceled || !res.filePath) return;
                 const saveRes = await window.igniteLauncher.saveCookiesFile(res.filePath);
-                if (saveRes.success && inputCookiesFile) {
+                if (!saveRes.success) return showAlert('error', 'No se pudo guardar el archivo de cookies.');
+                if (inputCookiesFile) {
                     inputCookiesFile.value = saveRes.filePath;
                     if (currentLoadedConfig) currentLoadedConfig.cookiesFile = saveRes.filePath;
                     showAlert('success', 'Archivo de cookies guardado y vinculado correctamente.');
@@ -139,12 +151,13 @@ export function initSettingsModal(optionsOrOnSaveSuccess) {
     if (btnClearCookiesFile) {
         btnClearCookiesFile.addEventListener('click', async () => {
             try {
-                await window.igniteLauncher.removeCookiesFile();
+                const removed = await window.igniteLauncher.removeCookiesFile();
+                if (!removed?.success) return showAlert('error', 'No se pudo quitar el archivo de cookies.');
                 if (inputCookiesFile) inputCookiesFile.value = '';
                 if (currentLoadedConfig) currentLoadedConfig.cookiesFile = '';
-                showAlert('info', 'Archivo de cookies removido.');
+                showAlert('info', 'Se quitó el archivo de cookies.');
             } catch {
-                if (inputCookiesFile) inputCookiesFile.value = '';
+                showAlert('error', 'No se pudo quitar el archivo de cookies.');
             }
         });
     }
@@ -156,6 +169,7 @@ export function initSettingsModal(optionsOrOnSaveSuccess) {
                 const secret = await window.igniteLauncher.generateApiSecret();
                 if (inputApiSecret) {
                     inputApiSecret.value = secret;
+                    tabs.changed();
                     if (statusBadgeApiSecret) {
                         statusBadgeApiSecret.className = 'badge-pill-status pill-status-warning';
                         statusBadgeApiSecret.textContent = 'Nuevo secreto generado';
@@ -186,8 +200,9 @@ export function initSettingsModal(optionsOrOnSaveSuccess) {
                     cookiesFile: cookiesToKeep,
                 };
                 populateFields(currentLoadedConfig, true);
-                const fileLabel = res.filename ? `<strong>${res.filename}</strong>` : 'el archivo seleccionado';
-                showAlert('success', `Datos importados desde ${fileLabel}. <em>(La configuración de cookies.txt se mantiene independiente)</em>.`);
+                tabs.connections();
+                tabs.changed();
+                showAlert('success', 'Datos importados. Revisa las conexiones y guarda los cambios.');
             } catch (err) {
                 showAlert('error', `Error al importar: ${err.message}`);
             }
@@ -198,6 +213,8 @@ export function initSettingsModal(optionsOrOnSaveSuccess) {
     if (btnSaveSettings) {
         btnSaveSettings.addEventListener('click', async (e) => {
             e.preventDefault();
+            if (saving) return;
+            saving = true;
             hideAlert();
 
             const tokenTyped = inputToken?.value?.trim() || '';
@@ -225,26 +242,32 @@ export function initSettingsModal(optionsOrOnSaveSuccess) {
                 groqApiKey: groqApiKeyTyped !== '' ? groqApiKeyTyped : (currentLoadedConfig?.groqApiKey || ''),
             };
 
+            settingsModal.querySelector('.modal-body').inert = true;
+            settingsModal.querySelector('.settings-tabs').inert = true;
+            btnImportConfig.disabled = true;
             btnSaveSettings.disabled = true;
             saveText.textContent = 'Guardando…';
 
             try {
                 const res = await window.igniteLauncher.saveConfig(payload);
                 if (res.success) {
-                    showAlert('success', '<strong>Configuración guardada.</strong>');
-                    currentLoadedConfig = { ...payload };
-                    populateFields(currentLoadedConfig);
-                    setTimeout(() => {
-                        closeModal();
-                        if (typeof onSaveSuccess === 'function') onSaveSuccess();
-                    }, 800);
+                    original = { ...payload, isConfigured:true };
+                    populateFields(original);
+                    showAlert('success', 'Configuración guardada.');
+                    await new Promise(resolve => setTimeout(resolve, 600));
+                    saving = false;
+                    closeModal();
+                    if (typeof onSaveSuccess === 'function') onSaveSuccess();
                 } else {
-                    const list = (res.errors || []).map((err) => `<li>${err}</li>`).join('');
-                    showAlert('error', `<ul>${list}</ul>`);
+                    showAlert('error', res.errors?.join(' · ') || 'No se pudo guardar la configuración.');
                 }
             } catch (err) {
                 showAlert('error', `Error: ${err.message}`);
             } finally {
+                saving = false;
+                settingsModal.querySelector('.modal-body').inert = false;
+                settingsModal.querySelector('.settings-tabs').inert = false;
+                btnImportConfig.disabled = false;
                 btnSaveSettings.disabled = false;
                 saveText.textContent = 'Guardar cambios';
             }
@@ -288,7 +311,7 @@ export function initSettingsModal(optionsOrOnSaveSuccess) {
                     statusBadgeClientSecret.textContent = 'Configurado ✓';
                 }
             } else {
-                inputClientSecret.placeholder = 'Client Secret de Discord Portal';
+                inputClientSecret.placeholder = 'Secreto del portal de Discord';
                 if (statusBadgeClientSecret) {
                     statusBadgeClientSecret.className = 'badge-pill-status pill-status-offline';
                     statusBadgeClientSecret.textContent = 'Sin configurar';
@@ -306,7 +329,7 @@ export function initSettingsModal(optionsOrOnSaveSuccess) {
                     statusBadgeApiSecret.textContent = 'Configurado ✓';
                 }
             } else {
-                inputApiSecret.placeholder = '64-hex secret (o clic en Generar)';
+                inputApiSecret.placeholder = 'Clave de la API o pulsa Generar';
                 if (statusBadgeApiSecret) {
                     statusBadgeApiSecret.className = 'badge-pill-status pill-status-offline';
                     statusBadgeApiSecret.textContent = 'Sin configurar';

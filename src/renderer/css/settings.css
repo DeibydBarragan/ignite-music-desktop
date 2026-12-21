@@ -1,0 +1,49 @@
+#settingsModal [hidden] { display: none; }
+#settingsModal .modal-card { max-width: 700px; height: min(620px, 92vh); max-height: 100%; }
+#settingsModal .modal-header, #settingsModal .modal-footer { padding: 14px 20px; }
+#settingsModal .modal-header { border: none; }
+#settingsModal .modal-body { display: block; padding: 16px 20px; min-height: 0; }
+#settingsModal .modal-footer { align-items: center; gap: 8px; }
+#settingsModal h4 { font-size: 15px; margin-bottom: 10px; }
+#settingsModal .switch-setting-desc { line-height: 1.5; }
+#settingsModal .switch-setting-row { margin-block: 10px; }
+#settingsModal .glass-switch .switch-slider { background: var(--raised-hover); border-color: var(--muted); }
+#settingsModal .switch-slider::before { background: var(--muted); box-shadow: none; }
+#settingsModal input:checked + .switch-slider { background: var(--accent); border-color: var(--accent); box-shadow: none; }
+#settingsModal input:checked + .switch-slider::before { background: var(--accent-ink); }
+#settingsModal input:disabled + .switch-slider { opacity: .55; }
+#settingsHint { margin-right: auto; font-size: 12px; color: var(--muted); line-height: 1.4; }
+.settings-tabs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px;
+    margin-inline: 20px; background: var(--raised); border: 1px solid var(--border); padding: 4px; border-radius: 12px; }
+.settings-tabs button { border: 0; color: var(--muted); background: transparent; font: 600 14px var(--font-sans);
+    border-radius: 8px; padding: 9px 2px; cursor: pointer; }
+.settings-tabs button:hover { color: var(--foreground); }
+.settings-tabs button[aria-selected="true"] { background: var(--surface); color: var(--accent); box-shadow: 0 1px 3px #0001; }
+#settingsAlert { margin-bottom: 12px; overflow-wrap: anywhere; }
+#monitorAlerts { font-size: 14px; }
+#settingsForm .form-section-divider { margin-top: 18px; border-top: 1px solid var(--border); padding-top: 16px; }
+.form-section-divider > p { margin-bottom: 12px; }
+#settingsForm .form-control, #settingsForm .form-group { min-width: 0; }
+#settingsModal .ota h4 { margin: 0; }
+.ota label.ota-setting { flex-wrap: nowrap; justify-content: space-between; min-height: 30px; }
+.ota-versions .version-info { display: grid; grid-template-columns: 6rem 1fr; gap: 4px; }
+.version-info small, .version-info progress { grid-column: 2; }
+.version-info progress { accent-color: var(--accent); width: 100%; height: 10px; }
+.ota output { overflow-wrap: anywhere; }
+.ota #desktopOffer, .ota #serviceOffer { font-weight: 600; color: var(--accent); }
+@media (max-height: 560px), (max-width: 650px) {
+    #settingsModal { padding: 10px; }
+    #settingsModal .modal-header, #settingsModal .modal-footer { padding: 8px 12px; }
+    #settingsModal .modal-body { padding: 12px; }
+    .settings-tabs { margin-inline: 12px; }
+    .settings-tabs button { font-size: 12px; }
+    #settingsModal .btn { padding-inline: 10px; }
+    #settingsModal .modal-footer { flex-wrap: wrap; }
+}
+@media (max-width: 540px) {
+    .settings-tabs { grid-template-columns: 1fr 1fr; }
+    #settingsModal .modal-header { flex-wrap: wrap; }
+}
+@media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+}
