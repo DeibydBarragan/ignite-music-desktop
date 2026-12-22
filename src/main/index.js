@@ -15,7 +15,8 @@ const { registerIpcHandlers, stopAllServices, isServiceActive } = require('./ipc
 const { ConfigManager } = require('./config-manager');
 
 const appId = 'com.deibydbarragan.ignite-music-launcher';
-if (process.platform === 'win32') app.setAppUserModelId(appId);
+// Windows groups shortcuts and windows by this ID, even for hidden smoke tests.
+if (process.platform === 'win32') app.setAppUserModelId(app.isPackaged ? appId : appId + '.dev');
 const smoke = !app.isPackaged && process.argv.includes('--smoke-diagnostics');
 if (smoke) {
     const dir = require('node:fs').mkdtempSync(path.join(require('node:os').tmpdir(), 'ignite-smoke-'));

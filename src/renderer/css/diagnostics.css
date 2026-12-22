@@ -68,6 +68,21 @@
     #monitorLine { height: 30px; }
     .monitor-stats > div { padding: 5px 8px; }
 }
+@media (min-width: 780px) {
+    .dashboard-workspace { container: workspace / size; }
+}
+@container workspace (height < 380px) {
+    .sidebar-vitals-panel { gap: 8px; padding: 12px; }
+    .sidebar-vitals-panel #monitorLine { height: 30px; }
+    .sidebar-vitals-panel .monitor-stats > div { padding: 5px 8px; }
+}
+@container workspace (height < 340px) {
+    .sidebar-vitals-panel { gap: 6px; padding-block: 9px; }
+    .sidebar-vitals-header { padding-bottom: 4px; }
+    .sidebar-vitals-panel .monitor-stats { gap: 6px; }
+    .sidebar-vitals-panel .monitor-stats > div { padding-block: 3px; }
+    .sidebar-vitals-panel #monitorLine { height: 20px; margin-top: 3px; }
+}
 @media (max-width: 720px) {
     .monitor-dialog { padding: 0 14px 14px; }
     .monitor-head { align-items: start; flex-direction: column; padding: 10px 0; }

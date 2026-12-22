@@ -45,6 +45,32 @@ module.exports = async window => {
     const base = await run('return window.igniteLauncher.getUpdates()');
     const versions = { ...base, desktop:'1.1.2-beta.2', service:'17.0.11', bundled:'17.0.11', offers:{} };
     view.send('updater:status-changed', versions);
+    const checkLogScroll = async () => {
+        const metrics = await run(`
+            const main = document.querySelector('.main-container');
+            const log = el('logContainer');
+            const sidebar = document.querySelector('.sidebar-vitals-panel');
+            const toolbar = document.querySelector('.terminal-header');
+            const top = toolbar.getBoundingClientRect().top;
+            log.scrollTop = 0;
+            log.scrollTop = 120;
+            return {
+                lines:log.childElementCount, offset:log.scrollTop, height:log.clientHeight,
+                sidebar:sidebar.scrollHeight - sidebar.clientHeight,
+                overflow:main.scrollHeight - main.clientHeight,
+                outer:document.documentElement.scrollHeight - innerHeight,
+                fixed:toolbar.getBoundingClientRect().top === top && main.scrollTop === 0,
+            };
+        `);
+        console.log('Desplazamiento', metrics);
+        assert.equal(metrics.lines, 250);
+        assert.equal(metrics.offset, 120);
+        assert.ok(metrics.height >= 100 && metrics.fixed && metrics.overflow <= 1 && metrics.outer <= 1 && metrics.sidebar <= 1);
+    };
+    for (let i = 1; i <= 250; i++) {
+        view.send('service:log-entry', {type:'stdout',timestamp:'2026-12-21T12:00:00Z',
+            text: 'Registro de prueba ' + i + ' · ' + 'audio'.repeat(36)});
+    }
     for (const [width, height, theme] of [[980,750,'dark'],[880,640,'light']]) {
         window.setSize(width,height);
         await run("document.documentElement.dataset.theme = '" + theme + "'");
@@ -52,7 +78,14 @@ module.exports = async window => {
         console.log('Ventana', window.getSize(), await run('return [innerWidth,innerHeight,devicePixelRatio]'));
         for (const id of ['btnOpenSettings','appVersion','btnCopyLogs','logContainer','openMonitor']) await visible(id);
         assert.ok(await run("return document.querySelector('.main-container').scrollTop === 0"), 'Diagnóstico bajo el pliegue');
+        await checkLogScroll();
         await capture(theme + '-panel');
+        view.send('updater:status-changed', { ...versions, offers:{service:{version:'17.0.12', ready:true}} });
+        await wait(80);
+        await checkLogScroll();
+        await capture(theme + '-banner');
+        view.send('updater:status-changed', versions);
+        await wait(80);
         assert.ok(await run(`
             const filter = document.querySelector('[data-filter="stderr"]');
             filter.click();
