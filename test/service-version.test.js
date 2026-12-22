@@ -10,7 +10,7 @@ const path = require('node:path');
 const { compareVersions, shouldInstallBundledService } = require('../src/main/service-version');
 const { resolveServiceDir } = require('../src/main/ipc-handlers');
 
-test('migrates a dated legacy snapshot once, preserving local data and the newer audio settings', (t) => {
+test('migrates a dated legacy snapshot once, preserving local data and the newer audio settings', async (t) => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ignite-legacy-'));
     const resources = process.resourcesPath;
     t.after(() => {
@@ -43,7 +43,7 @@ test('migrates a dated legacy snapshot once, preserving local data and the newer
     }
     fs.writeFileSync(marker, '1795389201694');
     assert.equal(shouldInstallBundledService(current, bundled), true);
-    assert.equal(resolveServiceDir({ dataDir: root }), current);
+    assert.equal(await resolveServiceDir({ dataDir: root }), current);
     assert.equal(fs.readFileSync(path.join(current, extractor), 'utf8'), 'stream');
     for (const file of ['.env', 'cookies.txt', 'data/local.json']) {
         assert.equal(fs.readFileSync(path.join(current, file), 'utf8'), 'local');

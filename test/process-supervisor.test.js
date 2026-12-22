@@ -50,7 +50,7 @@ describe('Fase 4: Process Supervisor Tests', () => {
         }
     });
 
-    test('resolveServiceDir initializes userData/service/current from bundled snapshot on first run', () => {
+    test('resolveServiceDir initializes userData/service/current from bundled snapshot on first run', async () => {
         const fakeUserData = path.join(tmpDir, 'userdata');
         const fakeResources = path.join(tmpDir, 'resources');
         const fakeBundled = path.join(fakeResources, 'service', 'bundled');
@@ -60,7 +60,7 @@ describe('Fase 4: Process Supervisor Tests', () => {
         const origResourcesPath = process.resourcesPath;
         try {
             process.resourcesPath = fakeResources;
-            const resolvedDir = resolveServiceDir({ dataDir: fakeUserData });
+            const resolvedDir = await resolveServiceDir({ dataDir: fakeUserData });
 
             assert.equal(resolvedDir, path.join(fakeUserData, 'service', 'current'));
             assert.ok(fs.existsSync(path.join(fakeUserData, 'service', 'current', 'index.js')));

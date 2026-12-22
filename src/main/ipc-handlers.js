@@ -76,17 +76,19 @@ function ensureFingerprintMarker(dir) {
 
 const { readServiceVersion, shouldInstallBundledService } = require('./service-version');
 
-function resolveServiceDir(configManager) {
+async function resolveServiceDir(configManager, blockedVersion) {
     const dataDir = configManager?.dataDir || (app && typeof app.getPath === 'function' ? app.getPath('userData') : path.join(process.cwd(), '.data'));
     const currentDir = path.join(dataDir, 'service', 'current');
     const resources = app?.isPackaged === false ? path.resolve(__dirname, '../../resources') : process.resourcesPath;
     const bundledDir = path.join(resources || '', 'service', 'bundled');
     if (fs.existsSync(path.join(currentDir, 'index.js'))) {
-        if (fs.existsSync(path.join(bundledDir, 'index.js')) && shouldInstallBundledService(currentDir, bundledDir)) {
+        if (fs.existsSync(path.join(bundledDir, 'index.js')) && !fs.existsSync(path.join(currentDir, '.pending-health'))
+            && (!blockedVersion || readServiceVersion(bundledDir)?.version !== blockedVersion)
+            && shouldInstallBundledService(currentDir, bundledDir)) {
             // Keep the old version markers until the payload has been copied.
             const markers = ['.service-manifest.json', '.snapshot-version'];
-            const preserve = new Set(['.env', 'cookies.txt', 'data', 'bin', ...markers]);
-            fs.cpSync(bundledDir, currentDir, {
+            const preserve = new Set(['.env', 'cookies.txt', 'data', 'bin', 'audio_cache', 'database', ...markers]);
+            await fs.promises.cp(bundledDir, currentDir, {
                 recursive: true,
                 filter: (src) => !preserve.has(path.relative(bundledDir, src)),
             });
@@ -109,7 +111,7 @@ function resolveServiceDir(configManager) {
         const sameBuild = installed?.commit && installed.commit === bundled?.commit;
         if (isNodeModulesIncomplete && sameBuild && fs.existsSync(path.join(bundledDir, 'node_modules'))) {
             try {
-                fs.cpSync(path.join(bundledDir, 'node_modules'), path.join(currentDir, 'node_modules'), { recursive: true });
+                await fs.promises.cp(path.join(bundledDir, 'node_modules'), path.join(currentDir, 'node_modules'), { recursive: true });
             } catch { /* ignore */ }
         }
         ensureFingerprintMarker(currentDir);
@@ -120,11 +122,11 @@ function resolveServiceDir(configManager) {
     if (fs.existsSync(path.join(bundledDir, 'index.js'))) {
         try {
             fs.mkdirSync(currentDir, { recursive: true });
-            fs.cpSync(bundledDir, currentDir, { recursive: true });
+            await fs.promises.cp(bundledDir, currentDir, { recursive: true });
             ensureFingerprintMarker(currentDir);
             return currentDir;
         } catch {
-            return bundledDir;
+            throw Error('No se pudo preparar el servicio local.');
         }
     }
 
@@ -285,7 +287,17 @@ function registerIpcHandlers(mainWindow, customConfig, customAuth, customSupervi
             return Promise.resolve({ success: false, error: 'SERVICE_ALREADY_RUNNING' });
         }
         const generation = ++startupGeneration;
-        startupPromise = startServiceWithTunnel(config, serviceDir, generation)
+        startupPromise = (async () => {
+            if (!serviceDir) {
+                try { serviceDir = await resolveServiceDir(configManager, manager.blocked); }
+                catch { return { success: false, error: 'No se pudo preparar el servicio local.' }; }
+                if (manager.discardInstalledOffer()) manager.notify(manager.snapshot());
+            }
+            if (!fs.existsSync(path.join(serviceDir, 'index.js'))) {
+                return { success: false, error: 'No se encontró el servicio de Ignite Music.' };
+            }
+            return startServiceWithTunnel(config, serviceDir, generation);
+        })()
             .finally(() => { startupPromise = null; });
         return startupPromise;
     };
@@ -385,19 +397,11 @@ function registerIpcHandlers(mainWindow, customConfig, customAuth, customSupervi
     // Service Supervisor
     ipcMain.handle('service:get-status', () => supervisor.getStatus());
     ipcMain.handle('service:start', async () => {
-        if (updates.locked) return { success: false, error: 'Actualización en curso.' };
+        if (updates.locked || extractorUpdate) return { success: false, error: 'Actualización en curso.' };
         const config = configManager.loadConfig();
         if (!config.isConfigured) return { success: false, error: 'CONFIG_REQUIRED' };
 
-        const serviceDir = resolveServiceDir(configManager);
-        if (!fs.existsSync(path.join(serviceDir, 'index.js'))) {
-            return {
-                success: false,
-                error: `No se encontró index.js en el directorio del bot: ${serviceDir}. Asegúrate de clonar el bot o descargar una versión.`,
-            };
-        }
-
-        return beginServiceStartup(config, serviceDir);
+        return beginServiceStartup(config);
     });
 
     ipcMain.handle('service:stop', async () => {
@@ -407,12 +411,12 @@ function registerIpcHandlers(mainWindow, customConfig, customAuth, customSupervi
     });
 
     ipcMain.handle('service:restart', async () => {
-        if (updates.locked) return { success: false, error: 'Actualización en curso.' };
+        if (updates.locked || extractorUpdate) return { success: false, error: 'Actualización en curso.' };
         const config = configManager.loadConfig();
         await cancelServiceStartup();
         await supervisor.stop();
         if (!config?.isConfigured) return { success: false, error: 'CONFIG_REQUIRED' };
-        return beginServiceStartup(config, resolveServiceDir(configManager));
+        return beginServiceStartup(config);
     });
 
     ipcMain.handle('service:clear-logs', () => {
@@ -528,7 +532,9 @@ function registerIpcHandlers(mainWindow, customConfig, customAuth, customSupervi
         if (updates.locked || updates.validating || startupPromise || supervisor.getStatus()?.state === 'starting') {
             return { success: false, error: 'Espera a que termine el inicio del bot.' };
         }
-        extractorUpdate ??= updater.updateYtDlp(resolveServiceDir(configManager))
+        extractorUpdate ??= resolveServiceDir(configManager, manager.blocked)
+            .then(dir => updater.updateYtDlp(dir))
+            .catch(() => ({ success: false, error: 'No se pudo preparar la actualización de yt-dlp.' }))
             .finally(() => { extractorUpdate = null; });
         return extractorUpdate;
     });

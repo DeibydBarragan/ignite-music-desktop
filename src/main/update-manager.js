@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { findService, findDesktop, isNewerVersion } = require('./update-feed');
 const { verifyFile } = require('./updater-engine');
-const { readServiceVersion } = require('./service-version');
+const { readServiceVersion, compareVersions } = require('./service-version');
 
 const defaults = { channel: 'stable', automatic: true, download: true, installStopped: true };
 const kinds = ['desktop', 'service'];
@@ -52,7 +52,21 @@ class UpdateManager {
         return readServiceVersion(this.engine.currentDir)?.version || this.bundled;
     }
 
+    discardInstalledOffer() {
+        const offer = this.offers.service;
+        if (!offer) return false;
+        const installed = this.version;
+        const order = compareVersions(installed, offer.version);
+        if (order === null || order < 0) return false;
+        delete this.offers.service;
+        delete this.ready.service;
+        delete this.errors.service;
+        this.message = 'El servicio ' + installed + ' ya está instalado.';
+        return true;
+    }
+
     snapshot() {
+        this.discardInstalledOffer();
         const { settings, history, lastCheck, busy, message, errors, bundled, desktop } = this;
         return { settings, history, lastCheck, busy, message, errors, bundled, desktop,
             service: this.version, backup: this.engine.hasBackup, pending: this.engine.pendingHealth,
@@ -113,6 +127,7 @@ class UpdateManager {
             }));
             this.lastCheck = Date.now();
             this.save();
+            this.discardInstalledOffer();
             if (download) {
                 for (const kind of kinds) {
                     if (!this.offers[kind] || this.ready[kind]) continue;
@@ -127,6 +142,7 @@ class UpdateManager {
     }
 
     canAutoInstall() {
+        this.discardInstalledOffer();
         return this.settings.installStopped && this.ready.service && !this.engine.pendingHealth
             && this.offers.service?.version !== this.blocked && this.state() === 'stopped' && !this.isStarting();
     }
@@ -136,12 +152,13 @@ class UpdateManager {
     }
 
     async download(kind) {
+        const meta = this.offers[kind];
         this.busy = kind === 'desktop' ? 'Descargando Desktop…' : 'Descargando el servicio…';
         this.notify(this.snapshot());
-        const meta = this.offers[kind];
+        if (this.offers[kind] !== meta) return;
         if (kind === 'service') {
             await this.engine.download(meta);
-            this.ready.service = true;
+            if (this.offers.service === meta) this.ready.service = true;
         } else {
             const [installer] = await this.client.downloadUpdate();
             await verifyFile(installer, meta);
@@ -152,6 +169,10 @@ class UpdateManager {
 
     apply(kind) {
         return this.run('Preparando actualización…', async () => {
+            if (kind === 'service' && !this.offers.service && this.version) {
+                this.message = 'No hay una actualización del servicio pendiente.';
+                return;
+            }
             if (!kinds.includes(kind) || !this.offers[kind]) throw Error('INVALID_OFFER');
             if (!this.ready[kind]) {
                 await this.download(kind);
@@ -165,6 +186,7 @@ class UpdateManager {
     }
 
     async installService(manual = false) {
+        if (this.discardInstalledOffer() || !this.offers.service) return;
         const meta = this.offers.service;
         if (!isNewerVersion(this.version, meta.version) || this.engine.pendingHealth) {
             return this.message = 'Inicia el servicio para validar la versión instalada.';
@@ -172,12 +194,22 @@ class UpdateManager {
         this.busy = 'Verificando el paquete del servicio…';
         this.notify(this.snapshot());
         try {
-            await this.engine.prepare(meta);
+            await this.engine.prepare(meta, files => {
+                if (this.offers.service !== meta) return;
+                this.busy = files ? 'Extrayendo el servicio · ' + files + ' archivos…' : 'Extrayendo el servicio…';
+                this.notify(this.snapshot());
+            });
+            if (this.discardInstalledOffer() || this.offers.service !== meta) return;
+            this.busy = 'Comprobando los componentes de audio…';
+            this.notify(this.snapshot());
             await this.engine.checkAudioRuntime();
         } catch (err) {
             delete this.ready.service;
             throw err;
         }
+        if (this.discardInstalledOffer() || this.offers.service !== meta) return;
+        this.busy = 'Instalando el servicio ' + meta.version + '…';
+        this.notify(this.snapshot());
         await this.switchService(false, manual);
     }
 

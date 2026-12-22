@@ -43,14 +43,14 @@ export function initUpdateBanner() {
         const offer = offers[current];
         key = offer ? current + offer.version + offer.ready : message || '';
         const banner = el('updateBanner');
-        const alert = message && /restaurado|recuperar|cola|no se pudo/i.test(message);
+        const alert = message && (offer || /restaurado|recuperar|cola|no se pudo/i.test(message));
         banner.style.display = key !== dismissed && (current || alert) ? 'flex' : 'none';
         el('updateBannerTitle').textContent = offer ? labels[current] + ' ' + offer.version : 'Actualizaciones';
         el('updateBannerSubtitle').textContent = busy || (alert && message) || (offer?.ready
             ? 'Descarga verificada. Puedes instalarla ahora o más tarde.' : 'Hay una nueva versión disponible.');
         el('btnApplyUpdate').style.display = current ? '' : 'none';
         el('btnApplyUpdate').disabled = !!busy;
-        if (current) el('btnApplyUpdate').textContent = el(current + 'Action').textContent;
+        if (current) el('btnApplyUpdate').textContent = busy ? 'En curso…' : el(current + 'Action').textContent;
     }
 
     async function run(promise) {

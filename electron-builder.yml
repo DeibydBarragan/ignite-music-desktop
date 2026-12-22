@@ -25,6 +25,8 @@ electronLanguages:
   - "en-US"
 
 extraResources:
+  - from: "build/icon.ico"
+    to: "ignite.ico"
   - from: "resources/bin"
     to: "bin"
     filter:

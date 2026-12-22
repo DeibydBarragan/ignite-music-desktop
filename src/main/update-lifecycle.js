@@ -1,5 +1,7 @@
 'use strict';
 
+const fs = require('node:fs');
+const path = require('node:path');
 const { setTimeout: delay } = require('node:timers/promises');
 
 function fail(userMessage) {
@@ -96,7 +98,7 @@ function lifecycle({ app, engine, supervisor, configManager, cancel, start, isSt
             } else {
                 await stop();
                 const previous = manager.version;
-                if (!engine.rollback()) fail('No se encontró el respaldo del servicio.');
+                if (!await engine.rollback()) fail('No se encontró el respaldo del servicio.');
                 manager.changed(true, previous);
                 if (!app.isQuitting) await start(config, engine.currentDir);
             }
@@ -114,14 +116,16 @@ function lifecycle({ app, engine, supervisor, configManager, cancel, start, isSt
         get locked() { return switching; },
         get validating() { return validating; },
         switchService(rollback, manual) {
-            return guard(rollback ? 'Restaurar el servicio' : 'Actualizar el servicio', () => {
+            return guard(rollback ? 'Restaurar el servicio' : 'Actualizar el servicio', async () => {
                 const previous = manager.version;
                 if (rollback) {
-                    if (!engine.rollback()) fail('Sin respaldo disponible.');
+                    if (!await engine.rollback()) fail('Sin respaldo disponible.');
                 } else {
-                    resolve();
+                    // Only bootstrap an absent installation. Resolving an existing one
+                    // here would copy the bundled service over the rollback target.
+                    if (!fs.existsSync(path.join(engine.currentDir, 'index.js'))) await resolve();
                     if (previous !== manager.version) fail('La versión local cambió. Vuelve a buscar actualizaciones.');
-                    engine.activate();
+                    await engine.activate();
                 }
                 manager.changed(rollback, previous);
             }, rollback || manual);

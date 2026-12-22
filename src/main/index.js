@@ -14,7 +14,8 @@ const { createTray } = require('./tray-manager');
 const { registerIpcHandlers, stopAllServices, isServiceActive } = require('./ipc-handlers');
 const { ConfigManager } = require('./config-manager');
 
-if (process.platform === 'win32') app.setAppUserModelId('com.deibydbarragan.ignite-music-launcher');
+const appId = 'com.deibydbarragan.ignite-music-launcher';
+if (process.platform === 'win32') app.setAppUserModelId(appId);
 const smoke = !app.isPackaged && process.argv.includes('--smoke-diagnostics');
 if (smoke) {
     const dir = require('node:fs').mkdtempSync(path.join(require('node:os').tmpdir(), 'ignite-smoke-'));
@@ -34,6 +35,11 @@ app.isQuitting = false;
 let isShuttingDown = false;
 
 function createWindow() {
+    const resourcesDir = path.join(__dirname, '../../resources');
+    const windows = process.platform === 'win32';
+    const icon = windows && app.isPackaged
+        ? path.join(process.resourcesPath, 'ignite.ico')
+        : path.join(resourcesDir, windows ? 'icon.ico' : 'icon.png');
     mainWindow = new BrowserWindow({
         width: 980,
         height: 750,
@@ -43,7 +49,7 @@ function createWindow() {
         autoHideMenuBar: true,
         show: false, // Show once ready-to-show to prevent white flash
         title: 'Ignite Music Launcher',
-        icon: path.join(__dirname, '../../resources/icon.png'),
+        icon,
         webPreferences: {
             preload: path.join(__dirname, '../preload/index.js'),
             contextIsolation: true,
@@ -52,6 +58,17 @@ function createWindow() {
             spellcheck: false,
         },
     });
+
+    if (windows) {
+        mainWindow.setIcon(icon);
+        if (app.isPackaged) {
+            // The Windows shell needs a real path outside app.asar.
+            mainWindow.setAppDetails({
+                appId, appIconPath: icon, appIconIndex: 0,
+                relaunchCommand: '"' + process.execPath + '"', relaunchDisplayName: 'Ignite Music',
+            });
+        }
+    }
 
     // Register IPC channels
     registerIpcHandlers(mainWindow);
@@ -62,7 +79,6 @@ function createWindow() {
     }
 
     // Initialize System Tray
-    const resourcesDir = path.join(__dirname, '../../resources');
     createTray(mainWindow, resourcesDir);
 
     // Load UI

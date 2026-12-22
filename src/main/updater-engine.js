@@ -15,12 +15,12 @@ const { asset, isNewerVersion } = require('./update-feed');
 const mutable = ['data', 'bin', 'cookies.txt', '.env', 'database', 'audio_cache'];
 const pending = '.pending-health';
 
-function preserveState(from, to) {
+async function preserveState(from, to) {
     for (const entry of mutable) {
         const file = path.join(from, entry);
         const dest = path.join(to, entry);
-        fs.rmSync(dest, { recursive: true, force: true });
-        if (fs.existsSync(file)) fs.cpSync(file, dest, { recursive: true, verbatimSymlinks: true });
+        await fs.promises.rm(dest, { recursive: true, force: true });
+        if (fs.existsSync(file)) await fs.promises.cp(file, dest, { recursive: true, verbatimSymlinks: true });
     }
 }
 
@@ -79,10 +79,12 @@ class UpdaterEngine extends EventEmitter {
         }
     }
 
-    async prepare(meta) {
+    async prepare(meta, onExtract) {
         await verifyFile(this.archive, meta);
-        fs.rmSync(this.stagingDir, { recursive: true, force: true });
+        await fs.promises.rm(this.stagingDir, { recursive: true, force: true });
         fs.mkdirSync(this.stagingDir);
+        let files = 0;
+        onExtract?.(files);
         let invalid = false;
         let bytes = 0;
         await tar.x({
@@ -93,6 +95,7 @@ class UpdaterEngine extends EventEmitter {
                 if (bytes > 2 ** 31 || !['Directory', 'File', 'OldFile'].includes(entry.type)
                     || /[\\:]/.test(name) || parts.some(p => !p || p === '.' || p === '..')
                     || mutable.includes(parts[0])) invalid = true;
+                if (!invalid && entry.type !== 'Directory' && ++files % 500 === 0) onExtract?.(files);
                 return !invalid;
             },
         });
@@ -118,11 +121,11 @@ class UpdaterEngine extends EventEmitter {
         });
     }
 
-    activate() {
+    async activate() {
         if (this.pendingHealth || !fs.existsSync(path.join(this.currentDir, 'index.js'))
             || !fs.existsSync(path.join(this.stagingDir, pending))) throw Error('Falta validar el servicio instalado.');
-        preserveState(this.currentDir, this.stagingDir);
-        fs.rmSync(this.backupDir, { recursive: true, force: true });
+        await preserveState(this.currentDir, this.stagingDir);
+        await fs.promises.rm(this.backupDir, { recursive: true, force: true });
         fs.renameSync(this.currentDir, this.backupDir);
         try {
             fs.renameSync(this.stagingDir, this.currentDir);
@@ -132,10 +135,10 @@ class UpdaterEngine extends EventEmitter {
         }
     }
 
-    rollback() {
+    async rollback() {
         if (!this.hasBackup) return false;
-        fs.rmSync(this.failedDir, { recursive: true, force: true });
-        if (!this.pendingHealth) preserveState(this.currentDir, this.backupDir);
+        await fs.promises.rm(this.failedDir, { recursive: true, force: true });
+        if (!this.pendingHealth) await preserveState(this.currentDir, this.backupDir);
         fs.renameSync(this.currentDir, this.failedDir);
         try {
             fs.renameSync(this.backupDir, this.currentDir);
@@ -145,7 +148,7 @@ class UpdaterEngine extends EventEmitter {
         }
         // La restauración ya terminó. Un bloqueo temporal del antivirus no debe
         // impedir el reinicio. Se volverá a limpiar antes de la próxima reversión.
-        try { fs.rmSync(this.failedDir, { recursive: true, force: true }); } catch { /* limpieza diferida */ }
+        try { await fs.promises.rm(this.failedDir, { recursive: true, force: true }); } catch { /* limpieza diferida */ }
         return true;
     }
 

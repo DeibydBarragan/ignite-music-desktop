@@ -82,18 +82,20 @@ test('descarga y valida antes de desplazar el servicio, conserva datos y restaur
     await assert.rejects(engine.download({ ...meta, sha512: sha512('otro') }), /Integridad/);
     await engine.download(meta);
     await assert.rejects(engine.prepare({ ...meta, commit: 'b'.repeat(40) }), /válido/);
-    await engine.prepare(meta);
+    const counts = [];
+    await engine.prepare(meta, count => counts.push(count));
+    assert.equal(counts[0], 0);
     const read = name => fs.readFileSync(path.join(engine.currentDir, name), 'utf8');
     assert.equal(read('index.js'), 'original');
-    engine.activate();
+    await engine.activate();
     assert.equal(read('index.js'), 'nuevo');
     assert.equal(read('data/state'), '123');
     assert.ok(engine.pendingHealth);
     assert.ok(engine.hasBackup);
-    assert.ok(engine.rollback());
+    assert.ok(await engine.rollback());
     assert.equal(read('index.js'), 'original');
     assert.equal(engine.pendingHealth, false);
-    assert.equal(engine.rollback(), false);
+    assert.equal(await engine.rollback(), false);
 });
 
 test('no permite reiniciar con música, en pausa o si el estado no es fiable', async () => {
@@ -210,4 +212,68 @@ test('una instalación beta empieza en su canal y respeta una selección estable
     assert.equal(beta.settings.channel, 'beta');
     beta.change({ channel: 'stable' });
     assert.equal(new UpdateManager(opts).settings.channel, 'stable');
+});
+
+test('una actualización descargada no copia la versión incluida sobre el respaldo', async t => {
+    const dataDir = temp(t);
+    const engine = new UpdaterEngine(dataDir);
+    const previous = '17.0.11';
+    for (const [dir, version] of [[engine.currentDir, previous], [engine.stagingDir, service.version]]) {
+        fs.mkdirSync(dir, { recursive: true });
+        fs.writeFileSync(path.join(dir, 'index.js'), version);
+        fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ version }));
+    }
+    fs.writeFileSync(path.join(engine.stagingDir, '.pending-health'), service.version);
+    engine.prepare = async () => {};
+    engine.checkAudioRuntime = async () => {};
+    let copies = 0;
+    const life = lifecycle({ app: {}, engine, supervisor: { getStatus: () => ({ state: 'stopped' }) },
+        configManager: { loadConfig: () => ({}) }, isStarting: () => false, resolve: () => copies++ });
+    const states = [];
+    const manager = new UpdateManager({ engine, dataDir, bundled: service.version,
+        notify: s => states.push(s.busy), switchService: life.switchService });
+    life.attach(manager);
+    manager.offers.service = service;
+    manager.ready.service = true;
+    const result = await manager.apply('service');
+    assert.equal(copies, 0);
+    assert.equal(result.service, service.version);
+    assert.ok(result.pending && result.backup);
+    assert.equal(result.offers.service, undefined);
+    assert.equal(result.busy, '');
+    assert.ok(states.some(s => s.includes('Instalando')));
+    assert.equal(fs.readFileSync(path.join(engine.backupDir, 'index.js'), 'utf8'), previous);
+});
+
+test('si ya se instaló el paquete, desaparecen el aviso y el botón obsoletos', async t => {
+    const dataDir = temp(t);
+    const engine = new UpdaterEngine(dataDir);
+    let preparations = 0;
+    engine.prepare = async () => preparations++;
+    const manager = new UpdateManager({ dataDir, engine, bundled: service.version, notify() {} });
+    manager.offers.service = service;
+    manager.ready.service = true;
+    const result = await manager.apply('service');
+    assert.equal(result.offers.service, undefined);
+    assert.equal(manager.ready.service, undefined);
+    assert.equal(preparations, 0);
+    assert.equal(result.busy, '');
+});
+
+test('el inicio que completa la actualización durante la extracción no dispara otro cambio', async t => {
+    const dataDir = temp(t);
+    const engine = new UpdaterEngine(dataDir);
+    let switches = 0;
+    const manager = new UpdateManager({ dataDir, engine, bundled: '17.0.11',
+        notify() {}, switchService: () => switches++ });
+    engine.prepare = async () => {
+        fs.mkdirSync(engine.currentDir, { recursive: true });
+        fs.writeFileSync(path.join(engine.currentDir, 'package.json'), JSON.stringify(service));
+    };
+    manager.offers.service = service;
+    manager.ready.service = true;
+    const result = await manager.apply('service');
+    assert.equal(result.offers.service, undefined);
+    assert.equal(switches, 0);
+    assert.match(result.message, /ya está instalado/);
 });
